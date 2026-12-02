@@ -335,6 +335,8 @@ function AgregarArticulos({ onElegir, verCostos, enOrden, abiertoInicial, onImpo
           <PanelFiltros f={f} setF={setF} autoFocus />
           {hayFiltros(f) && (
             res.length === 0 ? <p className="py-3 text-sm text-suave">No hay {articulo.plural.toLowerCase()} con esos filtros.</p> : (
+              <>
+              {res.length === 40 && <p className="text-xs text-suave">Se muestran los primeros 40: agregue otro dato (modelo, año…) para afinar.</p>}
               <div className="max-h-96 overflow-auto rounded-md border border-borde">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-zinc-50">
@@ -365,6 +367,7 @@ function AgregarArticulos({ onElegir, verCostos, enOrden, abiertoInicial, onImpo
                   </tbody>
                 </table>
               </div>
+              </>
             )
           )}
         </div>

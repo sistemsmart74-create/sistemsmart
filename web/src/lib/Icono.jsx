@@ -18,6 +18,8 @@ const TRAZOS = {
   descargar: <><path d="M12 4v11M7 10l5 5 5-5" /><path d="M5 20h14" /></>,
   subir: <><path d="M12 15V4M7 9l5-5 5 5" /><path d="M5 20h14" /></>,
   empresa: <><path d="M4 21V5l8-2v18M12 9h8v12" /><path d="M8 8h.01M8 12h.01M8 16h.01M16 13h.01M16 17h.01" /></>,
+  enviar: <><path d="M21 3 3 10.5l7 2.5 2.5 7z" /><path d="m21 3-11 10" /></>,
+  imprimir: <><path d="M7 9V3h10v6" /><rect x="3" y="9" width="18" height="8" rx="2" /><path d="M7 14h10v7H7z" /></>,
   aviso: <><path d="M12 3 2 20h20z" /><path d="M12 10v4M12 17h.01" /></>,
 };
 

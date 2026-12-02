@@ -26,7 +26,8 @@ Es un proyecto **aparte** del Portal LBC (`C:\Proyectos\metas-lbc`). Carpeta: `C
 - Año: `anio_desde`–`anio_hasta`; sin año = sirve para todos.
 - Disponible = existencia − retenido. "Con existencia" en el buscador = disponible > 0.
 - Margen POR PIEZA (no hay margen global): `empresas.margen_modo` 'costo' (costo × (1+m)) o 'precio' (costo ÷ (1−m)); `_precio_de` / `_margen_de` (0006). En órdenes de compra la pieza queda con el costo de la última compra, su margen y el precio calculado. `_calculo_costo` (promedio) solo lo usan las rpc antiguas de entradas.
-- Textos de error en español, para mostrarlos tal cual en pantalla.
+- Textos de error en español, para mostrarlos tal cual en pantalla. El aviso rojo es `MensajeError` (no llamarlo `Error`: tapa el `new Error()` de JavaScript).
+- Impresión: clases `no-imprimir` / `solo-imprimir` (index.css). En la vista previa NO recargar la página para refrescar: se borra la base de ejemplo.
 - **Formato genérico y neutro** (grises + acento casi negro `--color-acento` en `web/src/index.css`): se vende a cualquier empresa, no solo repuestos. El logo de cada empresa sale de `empresas.logo_path`. Sin emojis en pantalla; íconos de línea en `web/src/lib/Icono.jsx`.
 - Acceso: Empresa (código = `empresas.slug`) + usuario + contraseña → en Supabase el correo es `<usuario>@<empresa>.local`.
 
@@ -61,6 +62,13 @@ supabase/migrations/0006_…sql          margen por pieza en la orden de compra 
 supabase/tests/verificar_compras.sql   marcas con código, unir, órdenes de compra (28)
 web/src/compras/Ordenes.jsx · Orden.jsx  lista de órdenes y la orden (mismas barras de búsqueda que el inventario, Importar Excel: Referencia · Cantidad · Costo · Margen %, costo + margen → precio, enviar)
 web/src/inventario/filtros.jsx         PanelFiltros + filtrosRpc: la búsqueda por barras ÚNICA; todo buscador de artículos nuevo debe usarla
+supabase/migrations/0007_…sql          clientes_buscar (nombre, código, teléfono, RNC)
+supabase/tests/verificar_ventas.sql    buscar clientes (7)
+web/src/clientes/Clientes.jsx          cartera (buscar, crear, editar; FormCliente también se abre desde el conduce)
+web/src/conduces/Conduces.jsx          lista por estado (por buscar, por facturar, facturados, anulados)
+web/src/conduces/NuevoConduce.jsx      cliente de la cartera o nuevo + piezas con PanelFiltros (por defecto solo con existencia); conduce_crear retiene
+web/src/conduces/Conduce.jsx           detalle: imprimir orden de búsqueda (ordenada por ubicación), marcar buscado, facturar, anular
+web/src/conduces/Factura.jsx · pdfFactura.js  factura desde la COPIA guardada: imprimir, PDF (jsPDF) y WhatsApp (teléfono: compartir el PDF; PC: descarga + wa.me con el mensaje)
 ```
 
 ## Cómo probar

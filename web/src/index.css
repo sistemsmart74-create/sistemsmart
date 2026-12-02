@@ -43,3 +43,12 @@ table { font-variant-numeric: tabular-nums; }
 @utility rotulo {
   @apply text-xs font-medium uppercase tracking-wide text-suave;
 }
+
+/* Impresión: solo el documento (orden de búsqueda o factura), sin menú ni botones. */
+.solo-imprimir { display: none; }
+@media print {
+  @page { margin: 12mm; }
+  body { background: #fff; }
+  .no-imprimir { display: none !important; }
+  .solo-imprimir { display: block !important; }
+}

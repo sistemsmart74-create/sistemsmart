@@ -8,6 +8,8 @@ export default function Encabezado() {
   const { camino } = useRuta();
   const menu = plataforma ? [{ a: "/", texto: "Empresas", activo: true }] : [
     { a: "/inventario", texto: "Inventario", activo: camino === "/" || camino.startsWith("/inventario") },
+    { a: "/conduces", texto: "Conduces", activo: camino.startsWith("/conduces") || camino.startsWith("/facturas") },
+    { a: "/clientes", texto: "Clientes", activo: camino === "/clientes" },
     puede("entradas", "costos") && { a: "/compras", texto: "Compras", activo: camino.startsWith("/compras") },
     puede("editar_piezas") && { a: "/catalogo", texto: "Marcas y modelos", activo: camino === "/catalogo" },
   ].filter(Boolean);
