@@ -101,4 +101,35 @@ select prueba.ok((select campos -> 'calidad' ->> 'activo' = 'false' and campos -
                  'El superusuario apaga Calidad y renombra Pieza → Artículo (lo demás queda igual)');
 select prueba.ok((select count(*) from piezas) = 0, 'El superusuario no ve las piezas de la empresa');
 
+-- ── 0003: existencia y precio desde el archivo ──
+select prueba.como('aaaaaaaa-0000-0000-0000-000000000002');
+select prueba.falla($$select piezas_importar('[{"referencia":"X-1","nombre":"X","existencia":5}]', true)$$,
+                    'Solo el administrador', 'Solo el admin carga existencia y precio');
+select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
+create temp table _r3 as select piezas_importar($$[
+  {"fila": 8, "referencia": "52119-0K010-R", "nombre": "BUMPER DELANTERO", "existencia": 3, "precio": 2588.23},
+  {"fila": 9, "referencia": "NUEVA-1-G", "nombre": "PIEZA NUEVA", "existencia": 7, "precio": 100},
+  {"fila": 10, "referencia": "195R-15", "nombre": "GOMA 195R15"}
+]$$::jsonb, true) as r;
+grant select on _r3 to authenticated;
+select prueba.ok((select r from _r3) @> '{"nuevas": 1, "existencias": 2, "precios": 2}',
+                 'Carga 2 existencias y 2 precios; la fila sin cantidad ni precio no cambia', (select r::text from _r3));
+select prueba.ok((select existencia || '|' || precio from piezas where referencia = '52119-0K010-R') = '3|2588.23'
+                 and (select existencia from piezas where referencia = 'NUEVA-1-G') = 7,
+                 'Existencia y precio quedan como en el archivo');
+select prueba.ok(exists (select 1 from movimientos m join piezas p on p.id = m.pieza_id
+                          where p.referencia = '52119-0K010-R' and m.tipo = 'inicial' and m.d_existencia = 3 and m.motivo = 'Carga desde Excel'),
+                 'La cantidad queda en el kardex como carga inicial');
+create temp table _r4 as select piezas_importar($$[{"fila": 8, "referencia": "52119-0K010-R", "nombre": "BUMPER DELANTERO", "existencia": 3, "precio": 2588.23}]$$::jsonb, true) as r;
+grant select on _r4 to authenticated;
+select prueba.ok((select r from _r4) @> '{"existencias": 0, "precios": 0}', 'Subir lo mismo otra vez no mueve nada');
+insert into clientes (nombre) values ('CLIENTE PRUEBA');
+select conduce_crear((select id from clientes where nombre = 'CLIENTE PRUEBA'),
+                     jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = '52119-0K010-R'), 'cantidad', 2)));
+select prueba.falla($$select piezas_importar('[{"fila": 30, "referencia": "52119-0K010-R", "nombre": "BUMPER DELANTERO", "existencia": 1}]', true)$$,
+                    'Fila 30', 'No baja la existencia por debajo de lo retenido (dice la fila)');
+select prueba.falla($$select piezas_importar('[{"fila": 31, "referencia": "52119-0K010-R", "nombre": "BUMPER DELANTERO", "existencia": -2}]', true)$$,
+                    'negativos', 'No acepta existencia negativa');
+select prueba.ok((select existencia from piezas where referencia = '52119-0K010-R') = 3, 'Si falla, no cambia nada (todo o nada)');
+
 select prueba.como(null);

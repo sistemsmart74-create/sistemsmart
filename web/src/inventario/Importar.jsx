@@ -10,7 +10,8 @@ import { celdasDeExcel } from "./exportarInventario";
 
 // Importar el catálogo desde Excel: elegir archivo → vista previa con avisos → importar (todo o nada).
 export default function Importar({ onCerrar, onListo }) {
-  const { articulo } = useSesion();
+  const { articulo, perfil } = useSesion();
+  const [cargarCantidades, setCargarCantidades] = useState(true);
   const [archivo, setArchivo] = useState(null);
   const [lectura, setLectura] = useState(null);
   const [estado, setEstado] = useState("elegir");   // elegir | leyendo | vista | importando | listo
@@ -33,7 +34,8 @@ export default function Importar({ onCerrar, onListo }) {
   async function importar() {
     setEstado("importando"); setError("");
     try {
-      setResultado(await q(db.rpc("piezas_importar", { p_filas: lectura.filas })));
+      const cargar = perfil.es_admin && lectura.traeCantidades && cargarCantidades;
+      setResultado({ ...(await q(db.rpc("piezas_importar", { p_filas: lectura.filas, p_cargar_existencia: cargar }))), cargar });
       refrescarCatalogo();
       setEstado("listo");
       onListo?.();
@@ -49,7 +51,7 @@ export default function Importar({ onCerrar, onListo }) {
           <p className="text-sm text-zinc-700">
             Use el mismo formato del inventario exportado: <b>Referencia · Alterno · Nombre · Marca · Modelo · Año · Ubic.</b>
             {" "}Si la referencia ya existe se actualizan sus datos; una celda vacía no borra lo que había.
-            Las columnas de existencia y precio no se importan.
+            Si trae <b>Exist.</b> y <b>Precio 1</b>, el administrador puede cargarlos también.
           </p>
           <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed border-zinc-300 px-6 py-10 text-center hover:border-zinc-400 hover:bg-zinc-50">
             <Icono nombre="lista" className="size-7 text-zinc-400" />
@@ -66,10 +68,24 @@ export default function Importar({ onCerrar, onListo }) {
             <div><span className="text-2xl font-semibold tabular-nums">{lectura.filas.length.toLocaleString("es-DO")}</span> <span className="text-suave">filas leídas de {archivo?.name}</span></div>
             <button className="btn-fantasma" onClick={() => { setLectura(null); setEstado("elegir"); }} disabled={estado === "importando"}>Elegir otro archivo</button>
           </div>
+          {lectura.traeCantidades && (
+            <label className={`flex items-start gap-3 rounded-md border px-3 py-3 text-sm ${perfil.es_admin ? "cursor-pointer border-zinc-300" : "border-borde opacity-60"}`}>
+              <input type="checkbox" className="mt-0.5 size-4 accent-zinc-900" checked={perfil.es_admin && cargarCantidades}
+                     onChange={(e) => setCargarCantidades(e.target.checked)} disabled={!perfil.es_admin} />
+              <span>
+                <b>Cargar también la existencia y el precio del archivo</b>
+                <span className="block text-suave">
+                  {lectura.resumen.existencia.toLocaleString("es-DO")} unidades en {lectura.resumen.conExistencia.toLocaleString("es-DO")} artículos
+                  {" · "}{lectura.resumen.conPrecio.toLocaleString("es-DO")} con precio. La cantidad queda en los movimientos como «Carga inicial»;
+                  el costo y el margen se ponen después. {!perfil.es_admin && "Solo el administrador puede hacerlo."}
+                </span>
+              </span>
+            </label>
+          )}
           {lectura.avisos.map((a, i) => <Aviso key={i} {...a} />)}
           <div className="overflow-x-auto rounded-md border border-borde">
             <table className="w-full text-sm">
-              <thead><tr className="bg-zinc-50 text-left">{["Fila", "Referencia", "Alterno", "Nombre", "Marca", "Modelo", "Años", "Ubic."].map((t) => <th key={t} className="rotulo px-3 py-2">{t}</th>)}</tr></thead>
+              <thead><tr className="bg-zinc-50 text-left">{["Fila", "Referencia", "Alterno", "Nombre", "Marca", "Modelo", "Años", "Ubic.", ...(lectura.traeCantidades ? ["Exist.", "Precio"] : [])].map((t) => <th key={t} className="rotulo px-3 py-2">{t}</th>)}</tr></thead>
               <tbody>
                 {lectura.filas.slice(0, 8).map((r) => (
                   <tr key={r.fila} className="border-t border-borde">
@@ -81,6 +97,8 @@ export default function Importar({ onCerrar, onListo }) {
                     <td className="px-3 py-1.5">{r.modelo ?? ""}</td>
                     <td className="px-3 py-1.5 tabular-nums">{r.anio_desde ? anios(r.anio_desde, r.anio_hasta) : ""}</td>
                     <td className="px-3 py-1.5">{r.ubicacion ?? ""}</td>
+                    {lectura.traeCantidades && <td className="px-3 py-1.5 text-right tabular-nums">{r.existencia ?? ""}</td>}
+                    {lectura.traeCantidades && <td className="px-3 py-1.5 text-right tabular-nums">{r.precio != null ? r.precio.toLocaleString("es-DO", { minimumFractionDigits: 2 }) : ""}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -101,14 +119,17 @@ export default function Importar({ onCerrar, onListo }) {
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[["Nuevas", resultado.nuevas], ["Actualizadas", resultado.actualizadas], ["Sin cambios", resultado.sin_cambios],
-              ["Marcas y modelos nuevos", resultado.marcas_nuevas + resultado.modelos_nuevos]].map(([t, n]) => (
+              ["Marcas y modelos nuevos", resultado.marcas_nuevas + resultado.modelos_nuevos],
+              ...(resultado.cargar ? [["Existencias cargadas", resultado.existencias], ["Precios cargados", resultado.precios]] : [])].map(([t, n]) => (
               <div key={t} className="rounded-md bg-zinc-50 px-4 py-3">
                 <div className="text-2xl font-semibold tabular-nums">{Number(n).toLocaleString("es-DO")}</div>
                 <div className="text-xs text-suave">{t}</div>
               </div>
             ))}
           </div>
-          <p className="text-sm text-suave">Listo. Las piezas nuevas quedan con existencia 0 y sin precio hasta registrar su entrada con costo y margen.</p>
+          <p className="text-sm text-suave">{resultado.cargar
+            ? "Listo. La existencia quedó en los movimientos como «Carga inicial» y el precio como precio de venta. El costo y el margen se pueden poner en la ficha de cada artículo."
+            : "Listo. Los artículos nuevos quedan con existencia 0 y sin precio hasta registrar su entrada con costo y margen."}</p>
           <div className="flex justify-end"><button className="btn-primario" onClick={onCerrar}>Cerrar</button></div>
         </div>
       )}

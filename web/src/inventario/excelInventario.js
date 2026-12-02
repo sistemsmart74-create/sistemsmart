@@ -4,7 +4,7 @@
 //
 // - El encabezado se busca en las primeras 30 filas (la fila que dice "Referencia").
 // - Las columnas se reconocen por su nombre, en cualquier orden.
-// - Exist. y Precio NO se importan: la existencia entra con entradas y el precio con costo + margen.
+// - Exist. y Precio se leen; se cargan solo si el admin marca "Cargar existencia y precio".
 
 const norm = (v) => String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
@@ -67,6 +67,13 @@ export function leerInventario(matriz) {
 
   const filas = [];
   const aniosMalos = [];
+  const negativas = [];
+  const decimales = [];
+  const num = (v) => {
+    if (v == null || v === "") return null;
+    const n = typeof v === "number" ? v : Number(String(v).replace(/[^\d.-]/g, ""));
+    return Number.isFinite(n) ? n : null;
+  };
   const sinNombre = [];
   for (let i = iEnc + 1; i < matriz.length; i++) {
     const f = matriz[i] ?? [];
@@ -78,6 +85,10 @@ export function leerInventario(matriz) {
     const anio = leerAnio(val("anio"));
     if (!anio.ok) aniosMalos.push({ fila: i + 1, valor: texto(val("anio")), referencia });
     const marca = texto(val("marca"));
+    let existencia = num(val("existencia"));
+    if (existencia != null && existencia < 0) { negativas.push({ fila: i + 1, referencia, valor: existencia }); existencia = 0; }
+    if (existencia != null && !Number.isInteger(existencia)) { decimales.push({ fila: i + 1, referencia, valor: existencia }); existencia = Math.round(existencia); }
+    const precio = num(val("precio"));
     filas.push({
       fila: i + 1,
       referencia: referencia.toUpperCase(),
@@ -88,6 +99,8 @@ export function leerInventario(matriz) {
       anio_desde: anio.desde,
       anio_hasta: anio.hasta,
       ubicacion: texto(val("ubicacion")) || null,
+      existencia,
+      precio: precio != null && precio >= 0 ? Math.round(precio * 100) / 100 : null,
     });
   }
 
@@ -106,14 +119,19 @@ export function leerInventario(matriz) {
   const sinGuion = filas.filter((r) => /[^-][GRU]$/.test(r.referencia)).length;
 
   const avisos = [];
-  if ("existencia" in col || "precio" in col) {
-    avisos.push({ tipo: "info", texto: "Las columnas de existencia y precio no se importan: la existencia entra con una entrada de mercancía y el precio se calcula con costo y margen." });
-  }
+  if (negativas.length) avisos.push({ tipo: "aviso", texto: `${negativas.length} filas tienen existencia negativa: se cargan en 0.`, detalle: negativas.map((a) => `Fila ${a.fila}: ${a.referencia} → ${a.valor}`) });
+  if (decimales.length) avisos.push({ tipo: "aviso", texto: `${decimales.length} filas tienen existencia con decimales: se redondea.`, detalle: decimales.map((a) => `Fila ${a.fila}: ${a.referencia} → ${a.valor}`) });
   if (repetidas.length) avisos.push({ tipo: "aviso", texto: `${repetidas.length} referencias están repetidas en el archivo: se importa la primera fila de cada una.`, detalle: repetidas.map((v) => `${v[0].referencia} (filas ${v.map((r) => r.fila).join(", ")})`) });
   if (parecidas.length) avisos.push({ tipo: "aviso", texto: `${parecidas.length} grupos de referencias casi iguales (solo cambian guiones o espacios). Se importan como piezas distintas; conviene revisarlas.`, detalle: parecidas.map((v) => [...new Set(v.map((r) => r.referencia))].join("  ·  ")) });
   if (aniosMalos.length) avisos.push({ tipo: "aviso", texto: `${aniosMalos.length} filas tienen el año mal escrito: se importan sin año.`, detalle: aniosMalos.map((a) => `Fila ${a.fila}: ${a.referencia} → «${a.valor}»`) });
   if (sinNombre.length) avisos.push({ tipo: "aviso", texto: `${sinNombre.length} filas sin referencia o sin nombre: no se importan.`, detalle: sinNombre.map((n) => `Fila ${n}`) });
   if (filas.length - conGuion > 0) avisos.push({ tipo: "info", texto: `${conGuion} referencias traen la calidad (-G, -R, -U). ${filas.length - conGuion} quedan sin calidad${sinGuion ? `, de ellas ${sinGuion} terminan en G, R o U sin guion` : ""}.` });
 
-  return { filas, avisos, errores: [], columnas: Object.keys(col) };
+  const traeCantidades = "existencia" in col || "precio" in col;
+  const resumen = {
+    existencia: filas.reduce((s, r) => s + (r.existencia ?? 0), 0),
+    conExistencia: filas.filter((r) => r.existencia > 0).length,
+    conPrecio: filas.filter((r) => r.precio > 0).length,
+  };
+  return { filas, avisos, errores: [], columnas: Object.keys(col), traeCantidades, resumen };
 }
