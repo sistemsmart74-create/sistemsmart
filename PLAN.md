@@ -101,10 +101,26 @@ editar_ubicacion · **Consulta** = ninguno (solo mira).
    (20,161 filas: lectura 1.3 s e importación 2.3 s en el navegador). Campos del superusuario.
 4. **Clientes y conduces** ✅: cartera, conduce con retención, conduce impreso con PLANTILLA que decide cada empresa (marca, modelo, año, calidad, ubicación, precios, casilla, firmas…), buscado, anular.
 5. **Factura** ✅: número consecutivo, conduce, quién registró y facturó, descuento del cliente, firma y sello; imprimir, PDF y WhatsApp.
-6. **Entradas, costos, ajustes y reportes** (más vendidas, sin movimiento, valor del inventario).
-7. **Usuarios y permisos** (Edge Function para crear accesos) y datos de la empresa con logo.
-8. **Publicación:** proyecto de Supabase, dominio, Cloudflare; piloto con el cliente.
-9. **Extras:** etiquetas QR, conteo físico, devoluciones, alertas de retención vencida y stock mínimo.
+6. **Compras** ✅ (órdenes de compra con costo y margen por pieza, importar Excel). Falta: ajustes de
+   inventario en pantalla y **reportes** (más vendidas, sin movimiento, valor del inventario, ventas por día).
+7. **Usuarios y permisos** ⏭ SIGUIENTE: pantalla del admin para crear accesos (Edge Function `usuarios`,
+   correo `<usuario>@<empresa>.local`) y marcar permisos (plantillas Ventas / Almacén / Consulta);
+   subir el logo (storage). La página Configuración ya tiene datos de la empresa y plantilla del conduce.
+8. **Publicación:** proyecto de Supabase (plan Pro recomendado), dominio, Cloudflare; aplicar migraciones
+   0001–0008 con aprobación; correr las pruebas contra Supabase (falta `scripts/verificar.py`); piloto.
+9. **Extras:** plantilla también para la factura (ofrecida, sin respuesta), etiquetas QR, conteo físico,
+   devoluciones, alertas de retención vencida y stock mínimo.
+
+## Estado al 2-dic-2026 (para continuar)
+- Todo está en commits locales (sin GitHub todavía). `npm run probar` → 172 comprobaciones bien.
+- Vista previa: `cd web && npx vite --port 5190` → http://localhost:5190 (modo demo: la base corre en el
+  navegador; recargar la página la reinicia). Usuarios de ejemplo: Administrador, María Ventas, Pedro
+  Almacén, Luisa Consulta y Superusuario.
+- La carpeta sigue como `C:\Proyectos\inventario-repuestos`: falta renombrarla a `almacensmart`
+  (estaba bloqueada por procesos de vite; cerrar VS Code o reiniciar y renombrar).
+- El Excel real del cliente está en la carpeta (no se sube: `.gitignore`).
+- Pendiente de respuesta: ¿quitar el «margen para las filas sin margen propio» al importar y exigir la
+  columna Margen? ¿Plantilla para la factura?
 
 ## Lo que trae el inventario real del cliente (para revisar con él)
 - Marcas en código (TY, HD, NS, HY, FD, IZ, CV, MZ, MB…): se guardan tal cual; se pueden renombrar.
