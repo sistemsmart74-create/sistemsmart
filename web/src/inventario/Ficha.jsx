@@ -1,0 +1,248 @@
+import { useCallback, useEffect, useState } from "react";
+import { db, q } from "../lib/conexion";
+import { useSesion } from "../lib/sesion";
+import { useCatalogo } from "../lib/catalogo";
+import { TIPOS_MOVIMIENTO, anios, fecha, nombreCalidad, numeroDoc, pct, rd } from "../lib/formato";
+import { Campo, Cargando, Error, Insignia, Vacio, Ventana } from "../lib/ui";
+import Icono from "../lib/Icono";
+import FormPieza from "./FormPieza";
+
+// Ficha interna de la pieza: datos, cantidades, en qué conduce está retenida, a quién se
+// vendió, kardex, costo/margen (permiso 'costos') e historial de cambios (admin).
+export default function Ficha({ id }) {
+  const { perfil, puede } = useSesion();
+  const catalogo = useCatalogo();
+  const [d, setD] = useState(null);
+  const [error, setError] = useState("");
+  const [editar, setEditar] = useState(false);
+  const [costear, setCostear] = useState(false);
+
+  const cargar = useCallback(async () => {
+    try {
+      const pieza = await q(db.from("piezas").select("*").eq("id", id).maybeSingle());
+      if (!pieza) return setD({ pieza: null });
+      const [retenciones, ventas, movimientos, costo, historial] = await Promise.all([
+        q(db.from("vista_retenciones").select("*").eq("pieza_id", id).order("creado_en")),
+        q(db.from("vista_ventas_pieza").select("*").eq("pieza_id", id).order("fecha", { ascending: false }).limit(50)),
+        q(db.from("movimientos").select("*").eq("pieza_id", id).order("fecha", { ascending: false }).order("id", { ascending: false }).limit(50)),
+        puede("costos") ? q(db.from("piezas_costos").select("*").eq("pieza_id", id).maybeSingle()) : undefined,
+        perfil.es_admin ? q(db.from("historial").select("*").eq("registro_id", id).in("tabla", ["piezas", "piezas_costos"]).order("en", { ascending: false }).order("id", { ascending: false }).limit(50)) : null,
+      ]);
+      setD({ pieza, retenciones, ventas, movimientos, costo, historial });
+    } catch (e) {
+      setError(e.message);
+    }
+  }, [id, perfil]);
+
+  useEffect(() => { cargar(); }, [cargar]);
+
+  if (error) return <Error>{error}</Error>;
+  if (!d || !catalogo) return <Cargando />;
+  if (!d.pieza) return <Vacio titulo="La pieza no existe">Vuelva al inventario y búsquela otra vez.</Vacio>;
+
+  const p = d.pieza;
+  const marca = catalogo.marca(p.marca_id)?.nombre;
+  const modelo = catalogo.modelo(p.modelo_id);
+  const disponible = p.existencia - p.retenido;
+  const puedeEditar = puede("editar_piezas", "editar_ubicacion", "editar_precios");
+
+  return (
+    <>
+      <button className="btn-fantasma -ml-2.5 mb-3" onClick={() => history.back()}>
+        <Icono nombre="volver" />Volver al inventario
+      </button>
+
+      <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
+        {/* Datos */}
+        <section className="tarjeta p-5">
+          <div className="flex flex-wrap items-start gap-5">
+            <div className="grid size-28 shrink-0 place-items-center rounded-md border border-dashed border-zinc-300 bg-zinc-50 text-zinc-400">
+              {p.foto_path ? <img src={p.foto_path} alt="" className="size-full rounded-md object-cover" /> : <Icono nombre="foto" className="size-8" />}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-lg font-semibold">{p.referencia}</span>
+                <Insignia tono="contorno">{nombreCalidad(p.calidad)}</Insignia>
+                {!p.activa && <Insignia tono="oscuro">Inactiva</Insignia>}
+              </div>
+              <h1 className="mt-1 text-2xl font-semibold tracking-tight">{p.nombre}</h1>
+              <div className="mt-1 text-suave">
+                {[marca, modelo?.nombre, anios(p.anio_desde, p.anio_hasta)].filter(Boolean).join(" · ")}
+              </div>
+              {modelo?.incluye.length > 0 && (
+                <div className="mt-1 text-sm text-suave">
+                  Sirve para: {modelo.incluye.map((i) => catalogo.modelo(i)?.nombre).join(", ")}
+                </div>
+              )}
+            </div>
+            {puedeEditar && <button className="btn-secundario" onClick={() => setEditar(true)}><Icono nombre="lapiz" />Editar</button>}
+          </div>
+
+          <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-borde pt-5 text-sm sm:grid-cols-4">
+            <Dato t="Ubicación"><span className="inline-flex items-center gap-1 text-base font-semibold"><Icono nombre="ubicacion" className="size-4 text-suave" />{p.ubicacion ?? "Sin ubicación"}</span></Dato>
+            <Dato t="Precio"><span className="text-base font-semibold tabular-nums">{p.precio > 0 ? rd(p.precio) : "Sin precio"}</span></Dato>
+            <Dato t="Código alterno"><span className="font-mono">{p.codigo_alterno ?? "—"}</span></Dato>
+            <Dato t="Stock mínimo">{p.stock_minimo}</Dato>
+            {p.notas && <Dato t="Notas" className="col-span-2 sm:col-span-4">{p.notas}</Dato>}
+          </dl>
+        </section>
+
+        {/* Cantidades */}
+        <section className="tarjeta p-5">
+          <h2 className="rotulo mb-3">Cantidades</h2>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <Cifra t="Existencia" n={p.existencia} />
+            <Cifra t="Retenido" n={p.retenido} />
+            <Cifra t="Disponible" n={disponible} fuerte tono={disponible <= 0 ? "text-zinc-400" : disponible <= p.stock_minimo ? "text-aviso" : "text-ok"} />
+          </div>
+          <p className="mt-3 text-xs text-suave">Disponible = existencia − retenido en conduces sin facturar.</p>
+          {d.costo !== undefined && (
+            <div className="mt-4 border-t border-borde pt-4">
+              <div className="mb-2 flex items-center justify-between">
+                <h2 className="rotulo flex items-center gap-1.5"><Icono nombre="candado" className="size-3.5" />Costo y margen</h2>
+                <button className="btn-fantasma -mr-2 py-1 text-xs" onClick={() => setCostear(true)}>Cambiar</button>
+              </div>
+              <dl className="grid grid-cols-2 gap-2 text-sm">
+                <Dato t="Costo">{rd(d.costo?.costo)}</Dato>
+                <Dato t="Margen">{pct(d.costo?.margen)}</Dato>
+              </dl>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <Tabla titulo="Retenida en conduces" vacio="No está retenida en ningún conduce."
+          columnas={["Conduce", "Cliente", "Fecha", "Cant."]} filas={d.retenciones}
+          fila={(r) => [<span className="font-mono">{numeroDoc("C", r.conduce_numero)}</span>,
+                        <>{r.cliente_nombre}<div className="text-xs text-suave">Registró {r.creado_nombre} · {r.estado === "preparado" ? "Ya buscado" : "Por buscar"}</div></>,
+                        fecha(r.creado_en), <b className="tabular-nums">{r.cantidad}</b>]} />
+        <Tabla titulo="Ventas de esta pieza" vacio="Todavía no se ha vendido."
+          columnas={["Factura", "Cliente", "Fecha", "Cant.", "Precio"]} filas={d.ventas}
+          fila={(v) => [<span className={`font-mono ${v.anulada ? "line-through text-suave" : ""}`}>{numeroDoc("F", v.factura_numero)}</span>,
+                        <>{v.cliente_nombre}{v.anulada && <div className="text-xs text-error">Anulada</div>}</>,
+                        fecha(v.fecha), <span className="tabular-nums">{v.cantidad}</span>, <span className="tabular-nums">{rd(v.precio)}</span>]} />
+      </div>
+
+      <div className="mt-4">
+        <Tabla titulo="Movimientos (kardex)" vacio="Sin movimientos."
+          columnas={["Fecha", "Movimiento", "Existencia", "Retenido", "Quién", "Detalle"]} filas={d.movimientos}
+          fila={(m) => [fecha(m.fecha), TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo,
+                        <Cambio d={m.d_existencia} queda={m.existencia_despues} />, <Cambio d={m.d_retenido} queda={m.retenido_despues} />,
+                        catalogo.usuario(m.usuario), <span className="text-suave">{m.motivo ?? ""}</span>]} />
+      </div>
+
+      {d.historial && (
+        <div className="mt-4">
+          <Tabla titulo="Historial de cambios" vacio="Sin cambios."
+            columnas={["Fecha", "Quién", "Qué cambió"]} filas={d.historial}
+            fila={(h) => [fecha(h.en), catalogo.usuario(h.usuario),
+                          h.accion === "crear" ? (h.tabla === "piezas" ? "Creó la pieza" : "Puso costo y margen")
+                            : Object.entries(h.cambios ?? {}).map(([k, [a, b]]) => (
+                                <div key={k}><span className="text-suave">{ETIQUETAS[k] ?? k}:</span> {valor(k, a)} → <b>{valor(k, b)}</b></div>))]} />
+        </div>
+      )}
+
+      {editar && <FormPieza pieza={p} onCerrar={() => setEditar(false)} onGuardado={cargar} />}
+      {costear && <CostoMargen pieza={p} costo={d.costo} onCerrar={() => setCostear(false)} onGuardado={cargar} />}
+    </>
+  );
+}
+
+const ETIQUETAS = { nombre: "Descripción", referencia: "Referencia", codigo_alterno: "Código alterno", marca_id: "Marca",
+  modelo_id: "Modelo", anio_desde: "Año desde", anio_hasta: "Año hasta", calidad: "Calidad", ubicacion: "Ubicación",
+  precio: "Precio", stock_minimo: "Stock mínimo", notas: "Notas", activa: "Activa", costo: "Costo", margen: "Margen" };
+const valor = (k, v) => (v == null ? "—" : k === "precio" || k === "costo" ? rd(v) : k === "margen" ? pct(v) : k === "calidad" ? nombreCalidad(v) : String(v));
+
+function Dato({ t, children, className = "" }) {
+  return <div className={className}><dt className="rotulo mb-0.5">{t}</dt><dd>{children}</dd></div>;
+}
+function Cifra({ t, n, fuerte, tono = "" }) {
+  return (
+    <div className={`rounded-md py-3 ${fuerte ? "bg-zinc-50" : ""}`}>
+      <div className={`text-2xl font-semibold tabular-nums ${tono}`}>{n}</div>
+      <div className="text-xs text-suave">{t}</div>
+    </div>
+  );
+}
+function Cambio({ d, queda }) {
+  if (!d) return <span className="text-suave tabular-nums">{queda}</span>;
+  return <span className="tabular-nums"><b className={d > 0 ? "text-ok" : "text-error"}>{d > 0 ? `+${d}` : d}</b> <span className="text-suave">→ {queda}</span></span>;
+}
+function Tabla({ titulo, columnas, filas, fila, vacio }) {
+  return (
+    <section className="tarjeta overflow-hidden">
+      <h2 className="border-b border-borde px-4 py-3 font-medium">{titulo}</h2>
+      {filas.length === 0 ? <p className="px-4 py-6 text-sm text-suave">{vacio}</p> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="bg-zinc-50 text-left">{columnas.map((c) => <th key={c} className="rotulo whitespace-nowrap px-4 py-2">{c}</th>)}</tr></thead>
+            <tbody>
+              {filas.map((f, i) => (
+                <tr key={i} className="border-t border-borde align-top">{fila(f).map((c, j) => <td key={j} className="px-4 py-2">{c}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Costo y margen: el sistema calcula el precio (sobre el costo o sobre el precio, según la empresa). */
+function CostoMargen({ pieza, costo, onCerrar, onGuardado }) {
+  const { empresa, puede } = useSesion();
+  const [c, setC] = useState(costo?.costo != null ? String(costo.costo) : "");
+  const [m, setM] = useState(costo?.margen != null ? String(costo.margen) : "");
+  const [aplicar, setAplicar] = useState(true);
+  const [error, setError] = useState("");
+  const [guardando, setGuardando] = useState(false);
+
+  const nc = Number(c), nm = Number(m);
+  const valido = c !== "" && m !== "" && nc >= 0 && nm >= 0 && (empresa.margen_modo !== "precio" || nm < 100);
+  const sugerido = valido ? Math.round((empresa.margen_modo === "precio" ? nc / (1 - nm / 100) : nc * (1 + nm / 100)) * 100) / 100 : null;
+  const puedePrecio = puede("editar_precios");
+
+  async function guardar(e) {
+    e.preventDefault();
+    if (!valido) return setError("Revise el costo y el margen.");
+    setGuardando(true); setError("");
+    try {
+      if (costo) await q(db.from("piezas_costos").update({ costo: nc, margen: nm }).eq("pieza_id", pieza.id));
+      else await q(db.from("piezas_costos").insert({ pieza_id: pieza.id, costo: nc, margen: nm }));
+      if (aplicar && puedePrecio && sugerido !== pieza.precio) await q(db.from("piezas").update({ precio: sugerido }).eq("id", pieza.id));
+      onGuardado(); onCerrar();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <Ventana titulo="Costo y margen" onCerrar={onCerrar} ancho="max-w-md">
+      <form onSubmit={guardar} className="space-y-4">
+        <div className="grid grid-cols-2 gap-4">
+          <Campo etiqueta="Costo (RD$)"><input className="campo tabular-nums" value={c} onChange={(e) => setC(e.target.value)} inputMode="decimal" autoFocus /></Campo>
+          <Campo etiqueta="Margen (%)"><input className="campo tabular-nums" value={m} onChange={(e) => setM(e.target.value)} inputMode="decimal" /></Campo>
+        </div>
+        <div className="rounded-md bg-zinc-50 p-3 text-sm">
+          <div className="flex justify-between"><span className="text-suave">Precio que calcula el sistema</span><b className="tabular-nums">{rd(sugerido)}</b></div>
+          <div className="flex justify-between"><span className="text-suave">Precio actual</span><span className="tabular-nums">{rd(pieza.precio)}</span></div>
+          <div className="mt-1 text-xs text-suave">Margen {empresa.margen_modo === "precio" ? "sobre el precio de venta" : "sobre el costo"}.</div>
+        </div>
+        {puedePrecio && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-zinc-900" checked={aplicar} onChange={(e) => setAplicar(e.target.checked)} />
+            Usar el precio calculado como precio de venta
+          </label>
+        )}
+        <Error>{error}</Error>
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-secundario" onClick={onCerrar}>Cancelar</button>
+          <button className="btn-primario" disabled={guardando}>{guardando ? "Guardando…" : "Guardar"}</button>
+        </div>
+      </form>
+    </Ventana>
+  );
+}

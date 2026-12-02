@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+/* Formato genérico y neutro: grises y un acento casi negro. Cuando cada empresa cargue su
+   marca, bastará con cambiar --color-acento (y su logo); nada más depende del color. */
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --color-acento: #18181b;
+  --color-acento-hover: #3f3f46;
+  --color-fondo: #f4f4f5;
+  --color-superficie: #ffffff;
+  --color-tinta: #18181b;
+  --color-suave: #71717a;
+  --color-borde: #e4e4e7;
+  --color-ok: #15803d;
+  --color-aviso: #b45309;
+  --color-error: #b91c1c;
+}
+
+body {
+  @apply bg-fondo text-tinta antialiased;
+}
+table { font-variant-numeric: tabular-nums; }
+.num { font-variant-numeric: tabular-nums; text-align: right; }
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-acento/30 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primario {
+  @apply btn bg-acento text-white hover:bg-acento-hover;
+}
+@utility btn-secundario {
+  @apply btn border border-borde bg-superficie text-tinta hover:bg-zinc-50;
+}
+@utility btn-fantasma {
+  @apply btn px-2.5 text-zinc-600 hover:bg-zinc-100 hover:text-tinta;
+}
+@utility campo {
+  @apply w-full rounded-md border border-zinc-300 bg-superficie px-3 py-2 text-sm text-tinta outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-500 focus:ring-2 focus:ring-zinc-900/10 disabled:bg-zinc-50 disabled:text-zinc-500;
+}
+@utility tarjeta {
+  @apply rounded-lg border border-borde bg-superficie;
+}
+@utility rotulo {
+  @apply text-xs font-medium uppercase tracking-wide text-suave;
+}

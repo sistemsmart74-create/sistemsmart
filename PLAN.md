@@ -1,6 +1,7 @@
 # Plan · Sistema de inventario, conduces y facturas para negocios de repuestos
 
-Nombre del proyecto: **provisional** (`inventario-repuestos`), pendiente de elegir.
+Nombre del proyecto: **provisional** (`inventario-repuestos`), pendiente de elegir. Debe ser **genérico**:
+se venderá también a empresas que no son de repuestos.
 Se vende a varios negocios: una sola instalación, cada empresa con sus datos separados.
 
 ## Decisiones confirmadas (1-dic-2026)
@@ -15,7 +16,7 @@ Se vende a varios negocios: una sola instalación, cada empresa con sus datos se
   - Costo promedio ponderado al entrar mercancía con otro costo.
 - **Precio general** por pieza; cada cliente puede tener su **descuento** (%).
 - **Inventario:** primero se crea la estructura, luego se importa el Excel del cliente.
-- **Colores:** tonos rojos y grises. El logo se carga más adelante.
+- **Formato genérico y neutro** (grises), sin colores de una marca. El logo de cada empresa se carga más adelante.
 
 ## Inventario
 - **Buscador con una barra por dato**, combinables: Nombre · Marca · Modelo · Año ·
@@ -79,8 +80,8 @@ editar_ubicacion · **Consulta** = ninguno (solo mira).
 
 ## Fases (una a la vez, con aprobación antes de pasar a la siguiente)
 1. **Base de datos** ✅ (`0001_esquema.sql`, 99 comprobaciones en local).
-2. **Pantallas de inventario:** inicio de sesión, buscador, ficha, alta y edición de piezas,
-   marcas y modelos (rojo y gris). Vista previa local antes de publicar.
+2. **Pantallas de inventario** ✅ (vista previa local): inicio de sesión, buscador, ficha, alta y
+   edición de piezas, costo y margen, marcas y modelos. Formato neutro.
 3. **Importar el inventario** del Excel del cliente (vista previa fila por fila, todo o nada).
 4. **Clientes y conduces:** crear, retener, orden de búsqueda, preparar, anular.
 5. **Factura:** PDF, imprimir, WhatsApp.

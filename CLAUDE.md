@@ -21,7 +21,8 @@ Es un proyecto **aparte** del Portal LBC (`C:\Proyectos\metas-lbc`): otro repo, 
 - Disponible = existencia − retenido. "Con existencia" en el buscador = disponible > 0.
 - Margen: `empresas.margen_modo` 'costo' (costo × (1+m)) o 'precio' (costo ÷ (1−m)). Costo promedio ponderado en `_calculo_costo`.
 - Textos de error en español, para mostrarlos tal cual en pantalla.
-- Colores: rojos y grises (logo pendiente). Sin emojis en pantalla.
+- **Formato genérico y neutro** (grises + acento casi negro `--color-acento` en `web/src/index.css`): se vende a cualquier empresa, no solo repuestos. El logo de cada empresa sale de `empresas.logo_path`. Sin emojis en pantalla; íconos de línea en `web/src/lib/Icono.jsx`.
+- Acceso: Empresa (código = `empresas.slug`) + usuario + contraseña → en Supabase el correo es `<usuario>@<empresa>.local`.
 
 ## Estructura
 ```
@@ -29,6 +30,17 @@ supabase/migrations/0001_esquema.sql   empresas, usuarios y permisos, catálogo,
 supabase/tests/_supabase_local.sql     imita roles y auth de Supabase para probar en local (NO se aplica en Supabase)
 supabase/tests/verificar_fase1.sql     99 comprobaciones (permisos, retención, facturas, buscador, aislamiento entre empresas)
 scripts/probar_local.mjs               corre migraciones + pruebas en PGlite (Postgres dentro de Node), todo en ROLLBACK
+scripts/probar_semilla.mjs             comprueba que los datos de ejemplo de la vista previa cargan
+supabase/seed/demo.sql                 datos de ejemplo SOLO para la vista previa (empresa ficticia, 4 usuarios, 24 piezas)
+web/                                   React + Vite + Tailwind. Sin VITE_SUPABASE_URL corre en MODO DEMO
+web/src/lib/demo.js                    MODO DEMO: las migraciones + demo.sql corren en el navegador (PGlite) con un cliente parecido al de Supabase (auth, from, rpc); RLS y permisos funcionan igual
+web/src/lib/conexion.js                elige Supabase o demo; q() lanza errores ya traducidos al español
+web/src/lib/sesion.jsx                 perfil, empresa y puede(...permisos)
+web/src/lib/catalogo.js                marcas, modelos y nombres de usuarios en caché (refrescarCatalogo())
+web/src/inventario/Buscador.jsx        una barra por dato, casillas de existencia, filtros en la dirección (?nombre=…)
+web/src/inventario/Ficha.jsx           ficha: cantidades, retenida en conduces, ventas, kardex, costo y margen, historial
+web/src/inventario/FormPieza.jsx       crear/editar: cada grupo según su permiso (datos, ubicación, precio)
+web/src/inventario/Catalogo.jsx        marcas, modelos y modelos combinados
 ```
 
 ## Cómo probar
@@ -37,3 +49,9 @@ npm install          # una vez
 npm run probar       # aplica las migraciones en un Postgres local y corre supabase/tests/verificar_*.sql
 ```
 Después de cualquier cambio en la base: `npm run probar` (todas deben salir ok).
+
+Vista previa de la web (sin Supabase, datos de ejemplo; se borran al recargar):
+```
+cd web && npm install && npx vite --port 5190
+```
+En la pantalla de entrada se elige con quién entrar (Administrador, Ventas, Almacén, Consulta).
