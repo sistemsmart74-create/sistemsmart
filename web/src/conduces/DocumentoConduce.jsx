@@ -71,7 +71,7 @@ export default function DocumentoConduce({ c, cliente, lineas, empresa, plantill
           </div>
         </div>
         <div className="text-right">
-          <div className="text-[15px] font-bold">CONDUCE {numeroDoc("C", c.numero)}</div>
+          <div className="text-[15px] font-bold">CONDUCE {c.numero == null ? "(vista previa)" : numeroDoc("C", c.numero)}</div>
           <div>{fecha(c.creado_en)}</div>
         </div>
       </div>

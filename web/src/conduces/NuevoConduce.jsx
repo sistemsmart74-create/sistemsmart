@@ -3,15 +3,18 @@ import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { ir } from "../lib/ruta";
 import { anios, nombreCalidad, pct, rd } from "../lib/formato";
-import { Campo, MensajeError, Vacio } from "../lib/ui";
+import { Campo, MensajeError, Vacio, Ventana } from "../lib/ui";
 import Icono from "../lib/Icono";
 import { PanelFiltros, filtrosRpc, filtrosVacios, hayFiltros } from "../inventario/filtros";
 import { FormCliente, codigoCliente } from "../clientes/Clientes";
+import DocumentoConduce, { plantillaDe } from "./DocumentoConduce";
 
 // Nuevo conduce: cliente de la cartera (o uno nuevo) + piezas del inventario (misma búsqueda que
 // Inventario). Solo deja pedir hasta lo disponible; al crear, las piezas quedan RETENIDAS.
 export default function NuevoConduce() {
-  const { articulo, puede } = useSesion();
+  const { articulo, puede, campo, empresa, perfil } = useSesion();
+  const ver = (k) => campo(k).activo;
+  const [vista, setVista] = useState(false);
   const [cliente, setCliente] = useState(null);
   const [lineas, setLineas] = useState([]);
   const [notas, setNotas] = useState("");
@@ -59,7 +62,11 @@ export default function NuevoConduce() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="border-y border-borde bg-zinc-50 text-left">
-                <th className="rotulo px-4 py-2.5">Artículo</th><th className="rotulo px-3 py-2.5">Ubicación</th>
+                <th className="rotulo px-4 py-2.5">Artículo</th>
+                {(ver("marca") || ver("modelo")) && <th className="rotulo px-3 py-2.5">{[ver("marca") && campo("marca").nombre, ver("modelo") && campo("modelo").nombre].filter(Boolean).join(" / ")}</th>}
+                {ver("anio") && <th className="rotulo px-3 py-2.5">{campo("anio").nombre}</th>}
+                {ver("calidad") && <th className="rotulo px-3 py-2.5">{campo("calidad").nombre}</th>}
+                {ver("ubicacion") && <th className="rotulo px-3 py-2.5">{campo("ubicacion").nombre}</th>}
                 <th className="rotulo px-3 py-2.5 text-right">Disponible</th><th className="rotulo px-3 py-2.5 text-right">Cantidad</th>
                 <th className="rotulo px-3 py-2.5 text-right">Precio</th><th className="rotulo px-3 py-2.5 text-right">Importe</th><th />
               </tr></thead>
@@ -69,8 +76,14 @@ export default function NuevoConduce() {
                   const mal = !(n > 0) || !Number.isInteger(n) || n > l.disponible;
                   return (
                     <tr key={l.id} className="border-b border-borde last:border-0">
-                      <td className="px-4 py-2"><div className="font-mono font-medium">{l.referencia}</div><div className="text-suave">{l.nombre}</div></td>
-                      <td className="px-3 py-2 font-medium">{l.ubicacion ?? "—"}</td>
+                      <td className="px-4 py-2">
+                        <div className="font-mono font-medium">{l.referencia}{ver("codigo_alterno") && l.codigo_alterno && <span className="ml-2 font-normal text-suave">{l.codigo_alterno}</span>}</div>
+                        <div>{l.nombre}</div>
+                      </td>
+                      {(ver("marca") || ver("modelo")) && <td className="px-3 py-2">{[ver("marca") && l.marca, ver("modelo") && l.modelo].filter(Boolean).join(" · ") || "—"}</td>}
+                      {ver("anio") && <td className="px-3 py-2 tabular-nums">{anios(l.anio_desde, l.anio_hasta)}</td>}
+                      {ver("calidad") && <td className="px-3 py-2">{l.calidad ? nombreCalidad(l.calidad) : "—"}</td>}
+                      {ver("ubicacion") && <td className="px-3 py-2 font-medium">{l.ubicacion ?? "—"}</td>}
                       <td className="px-3 py-2 text-right tabular-nums">{l.disponible}</td>
                       <td className="px-3 py-2 text-right">
                         <input className={`campo w-20 text-right tabular-nums ${mal ? "border-red-400" : ""}`} value={l.cantidad} onChange={(e) => poner(i, e.target.value)} inputMode="numeric" />
@@ -98,8 +111,25 @@ export default function NuevoConduce() {
       <div className="mt-4"><MensajeError>{error}</MensajeError></div>
       <div className="mt-4 flex items-center justify-end gap-3">
         <span className="mr-auto text-sm text-suave">Al crear el conduce, las cantidades quedan retenidas: ya no se pueden vender en otro conduce.</span>
+        <button className="btn-secundario" onClick={() => setVista(true)} disabled={!lineas.length}><Icono nombre="lista" />Vista previa</button>
         <button className="btn-primario" onClick={crear} disabled={creando}>{creando ? "Creando…" : "Crear conduce"}</button>
       </div>
+      {vista && (
+        <Ventana titulo="Vista previa del conduce" onCerrar={() => setVista(false)} ancho="max-w-5xl">
+          <div className="overflow-x-auto rounded-md border border-borde bg-white p-6">
+            <DocumentoConduce
+              c={{ numero: null, creado_en: new Date().toISOString(), cliente_nombre: cliente?.nombre ?? "(sin cliente)", creado_nombre: perfil.nombre,
+                   notas: notas || null, subtotal, total: subtotal - descuento, descuento: cliente?.descuento ?? 0 }}
+              cliente={cliente} empresa={empresa} plantilla={plantillaDe(empresa, campo)} campo={campo} articulo={articulo}
+              lineas={lineas.map((l) => ({ ...l, cantidad: Number(l.cantidad) || 0 }))} />
+          </div>
+          <p className="mt-3 text-sm text-suave">El número del conduce se pone al crearlo. Qué columnas salen se cambia en Configuración → Plantilla del conduce.</p>
+          <div className="mt-4 flex justify-end gap-2">
+            <button className="btn-secundario" onClick={() => setVista(false)}>Seguir editando</button>
+            <button className="btn-primario" onClick={() => { setVista(false); crear(); }} disabled={creando}>Crear conduce</button>
+          </div>
+        </Ventana>
+      )}
     </>
   );
 }
