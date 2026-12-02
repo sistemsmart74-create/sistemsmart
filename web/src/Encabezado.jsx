@@ -12,6 +12,7 @@ export default function Encabezado() {
     { a: "/clientes", texto: "Clientes", activo: camino === "/clientes" },
     puede("entradas", "costos") && { a: "/compras", texto: "Compras", activo: camino.startsWith("/compras") },
     puede("editar_piezas") && { a: "/catalogo", texto: "Marcas y modelos", activo: camino === "/catalogo" },
+    perfil?.es_admin && { a: "/configuracion", texto: "Configuración", activo: camino === "/configuracion" },
   ].filter(Boolean);
 
   return (

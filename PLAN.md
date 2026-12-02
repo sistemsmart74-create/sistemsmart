@@ -99,7 +99,7 @@ editar_ubicacion · **Consulta** = ninguno (solo mira).
 3. **Importar y exportar** ✅ (`0002`): vista previa con avisos (repetidas, casi iguales, años mal
    escritos, sin calidad), todo o nada, actualiza sin duplicar. Probado con el archivo real del cliente
    (20,161 filas: lectura 1.3 s e importación 2.3 s en el navegador). Campos del superusuario.
-4. **Clientes y conduces** ✅: cartera, conduce con retención, orden de búsqueda por ubicación, buscado, anular.
+4. **Clientes y conduces** ✅: cartera, conduce con retención, conduce impreso con PLANTILLA que decide cada empresa (marca, modelo, año, calidad, ubicación, precios, casilla, firmas…), buscado, anular.
 5. **Factura** ✅: número consecutivo, conduce, quién registró y facturó, descuento del cliente, firma y sello; imprimir, PDF y WhatsApp.
 6. **Entradas, costos, ajustes y reportes** (más vendidas, sin movimiento, valor del inventario).
 7. **Usuarios y permisos** (Edge Function para crear accesos) y datos de la empresa con logo.

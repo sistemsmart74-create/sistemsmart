@@ -17,8 +17,10 @@ export const CAMPOS_BASE = {
 /** Carga la sesión, el usuario (permisos) y su empresa; o si es el superusuario de la plataforma. */
 export function ProveedorSesion({ children }) {
   const [estado, setEstado] = useState({ cargando: true, perfil: null, empresa: null, plataforma: false });
+  const [sesionActual, setSesionActual] = useState(null);
 
   async function cargar(sesion) {
+    setSesionActual(sesion);
     if (!sesion) return setEstado({ cargando: false, perfil: null, empresa: null, plataforma: false });
     try {
       const perfil = await q(db.from("usuarios").select("*").eq("user_id", sesion.user.id).maybeSingle());
@@ -36,7 +38,9 @@ export function ProveedorSesion({ children }) {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  return <Contexto.Provider value={estado}>{children}</Contexto.Provider>;
+  /** Vuelve a leer usuario y empresa (p. ej. después de guardar la configuración). */
+  const refrescar = () => cargar(sesionActual);
+  return <Contexto.Provider value={{ ...estado, refrescar }}>{children}</Contexto.Provider>;
 }
 
 export function useSesion() {

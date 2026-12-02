@@ -1,0 +1,133 @@
+import { useState } from "react";
+import { db, q } from "./lib/conexion";
+import { useSesion } from "./lib/sesion";
+import { Campo, MensajeError, Titulo, Vacio } from "./lib/ui";
+import DocumentoConduce, { OPCIONES_PLANTILLA, PLANTILLA_BASE, plantillaDe } from "./conduces/DocumentoConduce";
+
+// Configuración de la empresa (solo su administrador): datos que salen en la factura y en el
+// conduce, y la PLANTILLA del conduce (qué columnas y datos se imprimen).
+export default function Configuracion() {
+  const { perfil, empresa } = useSesion();
+  if (!perfil?.es_admin) return <Vacio titulo="Solo el administrador cambia la configuración" />;
+  return (
+    <>
+      <Titulo antetitulo="Administración">Configuración</Titulo>
+      <div className="space-y-6">
+        <DatosEmpresa key={`d${empresa.id}`} empresa={empresa} />
+        <PlantillaConduce key={`p${empresa.id}`} empresa={empresa} />
+      </div>
+    </>
+  );
+}
+
+function DatosEmpresa({ empresa }) {
+  const { refrescar } = useSesion();
+  const campos = ["nombre", "rnc", "telefono", "whatsapp", "correo", "direccion", "pie_factura"];
+  const [f, setF] = useState(() => ({ ...Object.fromEntries(campos.map((k) => [k, empresa[k] ?? ""])), margen_modo: empresa.margen_modo }));
+  const [estado, setEstado] = useState("");
+  const [error, setError] = useState("");
+  const cambiar = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setEstado(""); };
+
+  async function guardar(e) {
+    e.preventDefault(); setError("");
+    if (!f.nombre.trim()) return setError("El nombre de la empresa es obligatorio.");
+    try {
+      await q(db.from("empresas").update({ ...Object.fromEntries(campos.map((k) => [k, f[k].trim() || null])), nombre: f.nombre.trim(), margen_modo: f.margen_modo }).eq("id", empresa.id));
+      await refrescar();
+      setEstado("Guardado.");
+    } catch (err) { setError(err.message); }
+  }
+
+  return (
+    <form onSubmit={guardar} className="tarjeta p-5">
+      <h2 className="font-semibold">Datos de la empresa</h2>
+      <p className="mb-4 text-sm text-suave">Salen en la factura, en el conduce y en los Excel. El logo se podrá subir cuando el sistema esté en internet.</p>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Campo etiqueta="Nombre" className="sm:col-span-2 lg:col-span-1"><input className="campo" value={f.nombre} onChange={cambiar("nombre")} required /></Campo>
+        <Campo etiqueta="RNC"><input className="campo" value={f.rnc} onChange={cambiar("rnc")} /></Campo>
+        <Campo etiqueta="Correo"><input className="campo" type="email" value={f.correo} onChange={cambiar("correo")} /></Campo>
+        <Campo etiqueta="Teléfono"><input className="campo" value={f.telefono} onChange={cambiar("telefono")} /></Campo>
+        <Campo etiqueta="WhatsApp"><input className="campo" value={f.whatsapp} onChange={cambiar("whatsapp")} /></Campo>
+        <Campo etiqueta="Dirección"><input className="campo" value={f.direccion} onChange={cambiar("direccion")} /></Campo>
+        <Campo etiqueta="Texto al pie de la factura" className="sm:col-span-2" ayuda="Ej.: garantía, condiciones de devolución, cuentas para transferir.">
+          <textarea className="campo min-h-16" value={f.pie_factura} onChange={cambiar("pie_factura")} />
+        </Campo>
+        <Campo etiqueta="Cómo se calcula el margen">
+          <select className="campo" value={f.margen_modo} onChange={cambiar("margen_modo")}>
+            <option value="costo">Sobre el costo (1,000 + 30 % = 1,300)</option>
+            <option value="precio">Sobre el precio de venta (1,000 ÷ 0.70 = 1,428.57)</option>
+          </select>
+        </Campo>
+      </div>
+      <div className="mt-4 flex items-center justify-end gap-3">
+        {estado && <span className="text-sm text-ok">{estado}</span>}
+        <MensajeError>{error}</MensajeError>
+        <button className="btn-primario">Guardar datos</button>
+      </div>
+    </form>
+  );
+}
+
+// Ejemplo para la vista previa (no se guarda).
+const EJEMPLO = {
+  c: { numero: 15, creado_en: new Date().toISOString(), cliente_nombre: "TALLER EL PRIMO", creado_nombre: "María Ventas",
+       notas: "Pasa a buscarlo en la tarde", subtotal: 12744, total: 11469.6, descuento: 10 },
+  cliente: { telefono: "809-555-0101" },
+  lineas: [
+    { referencia: "90915-YZZD1-G", codigo_alterno: "FO-TOY-01", nombre: "FILTRO DE ACEITE", marca: "TOYOTA", modelo: null, anio_desde: null, calidad: "genuina", ubicacion: "TRAMO D-01", cantidad: 4, precio: 351 },
+    { referencia: "52119-0K010-R", codigo_alterno: "TY-BUM-16R", nombre: "BUMPER DELANTERO", marca: "TOYOTA", modelo: "HILUX/FORTUNER", anio_desde: 2016, anio_hasta: 2020, calidad: "reemplazo", ubicacion: "TRAMO A-02", cantidad: 2, precio: 5670 },
+  ],
+};
+
+function PlantillaConduce({ empresa }) {
+  const { campo, articulo, refrescar } = useSesion();
+  const [p, setP] = useState(() => ({ ...PLANTILLA_BASE, ...(empresa.plantilla_conduce ?? {}) }));
+  const [estado, setEstado] = useState("");
+  const [error, setError] = useState("");
+  const poner = (k, v) => { setP({ ...p, [k]: v }); setEstado(""); };
+
+  async function guardar() {
+    setError("");
+    try {
+      await q(db.from("empresas").update({ plantilla_conduce: p }).eq("id", empresa.id));
+      await refrescar();
+      setEstado("Guardada. Los conduces se imprimen así desde ahora.");
+    } catch (err) { setError(err.message); }
+  }
+
+  const Opcion = ([k, texto, depende]) => {
+    if (depende && !campo(depende).activo) return null;
+    return (
+      <label key={k} className="flex items-center gap-2.5 py-1 text-sm">
+        <input type="checkbox" className="size-4 accent-zinc-900" checked={!!p[k]} onChange={(e) => poner(k, e.target.checked)} />
+        {texto ?? campo(depende).nombre}
+      </label>
+    );
+  };
+
+  return (
+    <section className="tarjeta p-5">
+      <h2 className="font-semibold">Plantilla del conduce</h2>
+      <p className="mb-4 text-sm text-suave">Elija qué sale en el conduce impreso. La referencia, la descripción y la cantidad siempre salen.</p>
+      <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
+        <div>
+          <div className="rotulo mb-1">Columnas</div>
+          {OPCIONES_PLANTILLA.columnas.map(Opcion)}
+          <div className="rotulo mb-1 mt-4">Otros datos</div>
+          {OPCIONES_PLANTILLA.datos.map(Opcion)}
+          <div className="mt-4 space-y-2">
+            <MensajeError>{error}</MensajeError>
+            {estado && <p className="text-sm text-ok">{estado}</p>}
+            <button className="btn-primario w-full" onClick={guardar}>Guardar plantilla</button>
+          </div>
+        </div>
+        <div>
+          <div className="rotulo mb-1">Vista previa (ejemplo)</div>
+          <div className="overflow-x-auto rounded-md border border-borde bg-white p-6 shadow-sm">
+            <DocumentoConduce {...EJEMPLO} empresa={empresa} plantilla={plantillaDe({ plantilla_conduce: p }, campo)} campo={campo} articulo={articulo} />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

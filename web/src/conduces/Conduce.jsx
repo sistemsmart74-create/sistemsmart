@@ -2,16 +2,19 @@ import { useEffect, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { Enlace, ir } from "../lib/ruta";
-import { fecha, nombreCalidad, numeroDoc, pct, rd } from "../lib/formato";
+import { anios, fecha, nombreCalidad, numeroDoc, pct, rd } from "../lib/formato";
 import { Cargando, MensajeError, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
 import { EstadoConduce } from "./Conduces";
+import DocumentoConduce, { plantillaDe } from "./DocumentoConduce";
+import { useCatalogo } from "../lib/catalogo";
 import { codigoCliente } from "../clientes/Clientes";
 
 // Detalle del conduce: imprimir la orden de búsqueda (por ubicación), marcar como buscado,
 // facturar o anular (libera las piezas). Cada acción revisa el permiso en la base.
 export default function Conduce({ id }) {
-  const { puede, empresa, articulo } = useSesion();
+  const { puede, empresa, articulo, campo } = useSesion();
+  const catalogo = useCatalogo();
   const [d, setD] = useState(null);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState("");
@@ -24,16 +27,18 @@ export default function Conduce({ id }) {
         q(db.from("conduce_lineas").select("*").eq("conduce_id", id).order("id")),
         q(db.from("clientes").select("*").eq("id", c.cliente_id).maybeSingle()),
       ]);
-      const piezas = lineas.length ? await q(db.from("piezas").select("id, referencia, nombre, ubicacion, calidad").in("id", lineas.map((l) => l.pieza_id))) : [];
+      const piezas = lineas.length ? await q(db.from("piezas").select("id, referencia, nombre, codigo_alterno, marca_id, modelo_id, anio_desde, anio_hasta, ubicacion, calidad").in("id", lineas.map((l) => l.pieza_id))) : [];
       setD({ c, cliente, lineas: lineas.map((l) => ({ ...l, ...piezas.find((p) => p.id === l.pieza_id), id: l.id })) });
     } catch (e) { setError(e.message); }
   }
   useEffect(() => { cargar(); }, [id]);
 
   if (error && !d) return <MensajeError>{error}</MensajeError>;
-  if (!d) return <Cargando />;
+  if (!d || !catalogo) return <Cargando />;
   if (d.noExiste) return <Vacio titulo="El conduce no existe" />;
-  const { c, cliente, lineas } = d;
+  const { c, cliente } = d;
+  const lineas = d.lineas.map((l) => ({ ...l, marca: catalogo.marca(l.marca_id)?.nombre, modelo: catalogo.modelo(l.modelo_id)?.nombre }));
+  const ver = (k) => campo(k).activo;
   const abierto = c.estado === "retenido" || c.estado === "preparado";
 
   async function accion(tipo) {
@@ -59,7 +64,6 @@ export default function Conduce({ id }) {
     finally { setOcupado(""); }
   }
 
-  const porUbicacion = [...lineas].sort((a, b) => (a.ubicacion ?? "~").localeCompare(b.ubicacion ?? "~", "es", { numeric: true }));
 
   return (
     <>
@@ -72,7 +76,7 @@ export default function Conduce({ id }) {
         </div>
 
         <div className="mb-4 flex flex-wrap gap-2">
-          {abierto && <button className="btn-secundario" onClick={() => window.print()}><Icono nombre="lista" />Imprimir orden de búsqueda</button>}
+          {abierto && <button className="btn-secundario" onClick={() => window.print()}><Icono nombre="imprimir" />Imprimir conduce</button>}
           {c.estado === "retenido" && puede("preparar") && (
             <button className="btn-secundario" onClick={() => accion("preparar")} disabled={!!ocupado}><Icono nombre="caja" />{ocupado === "preparar" ? "Guardando…" : "Marcar como buscado"}</button>
           )}
@@ -101,7 +105,10 @@ export default function Conduce({ id }) {
               {lineas.map((l) => (
                 <tr key={l.id} className="border-b border-borde last:border-0">
                   <td className="px-4 py-2.5"><Enlace a={`/inventario/pieza/${l.pieza_id}`} className="font-mono font-medium underline decoration-zinc-300 underline-offset-4">{l.referencia}</Enlace></td>
-                  <td className="px-4 py-2.5">{l.nombre}</td>
+                  <td className="px-4 py-2.5">
+                    {l.nombre}
+                    <div className="text-xs text-suave">{[ver("marca") && l.marca, ver("modelo") && l.modelo, ver("anio") && l.anio_desde && anios(l.anio_desde, l.anio_hasta)].filter(Boolean).join(" · ")}</div>
+                  </td>
                   <td className="px-4 py-2.5">{l.calidad ? nombreCalidad(l.calidad) : "—"}</td>
                   <td className="px-4 py-2.5 font-medium">{l.ubicacion ?? "—"}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums">{l.cantidad}</td>
@@ -119,32 +126,9 @@ export default function Conduce({ id }) {
         </section>
       </div>
 
-      {/* Lo que se imprime: orden de búsqueda, ordenada por ubicación para recorrer el almacén una sola vez */}
-      <div className="solo-imprimir text-[12px] text-black">
-        <div className="mb-3 flex items-start justify-between border-b-2 border-black pb-2">
-          <div><div className="text-lg font-bold">ORDEN DE BÚSQUEDA</div><div>{empresa?.nombre}</div></div>
-          <div className="text-right"><div className="text-lg font-bold">{numeroDoc("C", c.numero)}</div><div>{fecha(c.creado_en)}</div></div>
-        </div>
-        <div className="mb-3">Cliente: <b>{c.cliente_nombre}</b> · Registró: {c.creado_nombre}{c.notas ? ` · Nota: ${c.notas}` : ""}</div>
-        <table className="w-full border-collapse">
-          <thead><tr className="border-b border-black text-left">
-            <th className="py-1 pr-2">Ubicación</th><th className="py-1 pr-2">Referencia</th><th className="py-1 pr-2">Descripción</th>
-            <th className="py-1 pr-2 text-right">Cant.</th><th className="py-1 text-center">Encontrada</th>
-          </tr></thead>
-          <tbody>
-            {porUbicacion.map((l) => (
-              <tr key={l.id} className="border-b border-zinc-400">
-                <td className="py-1.5 pr-2 text-[14px] font-bold">{l.ubicacion ?? "SIN UBICACIÓN"}</td>
-                <td className="py-1.5 pr-2 font-mono">{l.referencia}</td>
-                <td className="py-1.5 pr-2">{l.nombre}</td>
-                <td className="py-1.5 pr-2 text-right text-[14px] font-bold">{l.cantidad}</td>
-                <td className="py-1.5 text-center">☐</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="mt-8 flex gap-10"><div>Buscado por: ______________________</div><div>Hora: __________</div></div>
-        <div className="mt-2 text-[10px]">{lineas.length} {articulo.plural.toLowerCase()} · {lineas.reduce((s, l) => s + l.cantidad, 0)} unidades</div>
+      {/* Lo que se imprime: el conduce según la plantilla de la empresa (Configuración) */}
+      <div className="solo-imprimir">
+        <DocumentoConduce c={c} cliente={cliente} lineas={lineas} empresa={empresa} plantilla={plantillaDe(empresa, campo)} campo={campo} articulo={articulo} />
       </div>
     </>
   );

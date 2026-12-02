@@ -33,6 +33,22 @@ select prueba.ok((select clave from clientes_buscar('8295550202')) = 'AUTO SERVI
 select prueba.ok((select nombre from clientes_buscar('1234567')) = 'TALLER EL PRIMO', 'Por RNC o cédula');
 select prueba.ok((select count(*) from clientes_buscar(null)) = 2 and (select count(*) from clientes_buscar(null, 30, true)) = 3,
                  'Sin texto: los activos; con inactivos: todos');
+-- Plantilla del conduce (0008)
+select prueba.ok((select plantilla_conduce ->> 'marca' from empresas) = 'true', 'La plantilla del conduce trae valores de inicio');
+update empresas set plantilla_conduce = plantilla_conduce || '{"precios": true, "marca": false}';
+select prueba.ok((select plantilla_conduce ->> 'precios' = 'true' and plantilla_conduce ->> 'marca' = 'false' from empresas),
+                 'El admin cambia su plantilla del conduce');
+select prueba.como(null);
+insert into auth.users (id, email) values ('aaaaaaaa-0000-0000-0000-000000000002', 'v@a');
+insert into usuarios (user_id, empresa_id, nombre, usuario, permisos) values
+  ('aaaaaaaa-0000-0000-0000-000000000002', (select id from empresas where slug = 'emp-a'), 'Ventas A', 'v', '{conduces,facturar}');
+select prueba.como('aaaaaaaa-0000-0000-0000-000000000002');
+update empresas set plantilla_conduce = '{}';
+select prueba.ok((select plantilla_conduce ->> 'precios' from empresas) = 'true', 'Ventas no cambia la plantilla (solo el admin)');
+
 select prueba.como('bbbbbbbb-0000-0000-0000-000000000001');
 select prueba.ok((select count(*) from clientes_buscar(null, 30, true)) = 0, 'Otra empresa no ve estos clientes');
+update empresas set plantilla_conduce = '{}' where slug = 'emp-a';
+select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
+select prueba.ok((select plantilla_conduce ->> 'precios' from empresas) = 'true', 'Otra empresa no cambia la plantilla');
 select prueba.como(null);

@@ -13,6 +13,7 @@ Es un proyecto **aparte** del Portal LBC (`C:\Proyectos\metas-lbc`). Carpeta: `C
 - **El Excel del cliente (`*.xlsx`) no se sube nunca al repo** (está en `.gitignore`).
 - **Importar:** catálogo siempre; existencia (kardex `inicial`, "Carga desde Excel"), precio, costo y margen solo si el admin marca la casilla (`piezas_importar(filas, true)`). Por defecto **"Precio 1" del archivo = precio de COMPRA (costo)** y el precio de venta sale del margen de cada fila (columna Margen) o del margen opcional para las filas sin margen. La pantalla convierte precio → costo antes de llamar a la rpc.
 - **Compras = órdenes de compra** (`/compras`, tabla `entradas`): borrador (`orden_guardar`: por línea cantidad, costo y margen → precio calculado; no toca el inventario) → "Enviar al inventario" (`orden_enviar`: kardex `entrada`, la pieza queda con ese costo, su margen y el precio). Almacén sin `costos` arma el borrador con cantidades; quien tiene `entradas` + `costos` pone costo/precio y envía. `entrada_registrar`/`entrada_costear` (0001) quedan para pruebas y datos de ejemplo; la pantalla no los usa.
+- **Plantilla del conduce:** la decide cada empresa (su admin) en Configuración; `plantillaDe(empresa, campo)` la combina con los campos del superusuario.
 - **Marcas:** `codigo` (TY) + `nombre` (TOYOTA) = UNA marca; el trigger impide crear la otra por separado; buscador e importación aceptan cualquiera de los dos; `marca_unir()` junta duplicadas (modelos y piezas). Exportar usa el código si lo hay.
 - La factura guarda copia de empresa, cliente y piezas (jsonb y líneas): no depende de cambios posteriores.
 - Numeración consecutiva por empresa y sin huecos con `_siguiente()` (`contadores`).
@@ -67,7 +68,9 @@ supabase/tests/verificar_ventas.sql    buscar clientes (7)
 web/src/clientes/Clientes.jsx          cartera (buscar, crear, editar; FormCliente también se abre desde el conduce)
 web/src/conduces/Conduces.jsx          lista por estado (por buscar, por facturar, facturados, anulados)
 web/src/conduces/NuevoConduce.jsx      cliente de la cartera o nuevo + piezas con PanelFiltros (por defecto solo con existencia); conduce_crear retiene
-web/src/conduces/Conduce.jsx           detalle: imprimir orden de búsqueda (ordenada por ubicación), marcar buscado, facturar, anular
+web/src/conduces/Conduce.jsx           detalle: imprimir conduce, marcar buscado, facturar, anular
+web/src/conduces/DocumentoConduce.jsx  conduce impreso según `empresas.plantilla_conduce` (0008): columnas y datos que elige el ADMIN de la empresa; lo apagado por el superusuario no sale
+web/src/Configuracion.jsx              (admin) datos de la empresa, cómo se calcula el margen y plantilla del conduce con vista previa
 web/src/conduces/Factura.jsx · pdfFactura.js  factura desde la COPIA guardada: imprimir, PDF (jsPDF) y WhatsApp (teléfono: compartir el PDF; PC: descarga + wa.me con el mensaje)
 ```
 
