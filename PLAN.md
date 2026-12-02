@@ -47,9 +47,10 @@ Se vende a varios negocios: una sola instalación, cada empresa con sus datos se
 
 ## Compras (órdenes de compra) ✅
 - Módulo aparte. Se registra el proveedor (o se crea ahí mismo), la factura del proveedor y cada
-  artículo con **cuánto costó** y **en cuánto se va a vender**; el sistema calcula el margen.
+  artículo con su **cantidad**, **costo** y **margen** (cada pieza el suyo; se propone el que ya tiene);
+  el sistema calcula el **precio de venta**.
 - Queda en **borrador** (no toca el inventario). **"Enviar al inventario"** suma la existencia,
-  guarda el costo promedio y pone el precio de venta. Una orden enviada ya no se edita.
+  deja la pieza con el costo de esa compra, su margen y el precio calculado. Una orden enviada ya no se edita.
 - Almacén (sin permiso de costos) puede armar el borrador con cantidades; quien tiene costos lo completa y lo envía.
 - Una pieza sin precio no se puede vender.
 

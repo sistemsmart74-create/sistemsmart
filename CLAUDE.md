@@ -11,8 +11,8 @@ Es un proyecto **aparte** del Portal LBC (`C:\Proyectos\metas-lbc`). Carpeta: `C
 - Costo y margen solo con el permiso `costos` (`piezas_costos`, `entradas_costos`).
 - **Superusuario** (`plataforma_admins`, `es_plataforma()`): crea empresas y configura `empresas.campos` con `plataforma_campos()` (nombre y si se usa cada campo; el admin no puede cambiarlo). La web lo lee con `campo(k)` / `articulo` de `useSesion()`; todo campo nuevo de pantalla debe respetarlo.
 - **El Excel del cliente (`*.xlsx`) no se sube nunca al repo** (está en `.gitignore`).
-- **Importar:** catálogo siempre; existencia (kardex `inicial`, "Carga desde Excel"), precio, costo y margen solo si el admin marca la casilla (`piezas_importar(filas, true)`). Precio + costo → margen; costo + margen → precio.
-- **Compras = órdenes de compra** (`/compras`, tabla `entradas`): borrador (`orden_guardar`, no toca el inventario) → "Enviar al inventario" (`orden_enviar`: kardex `entrada`, costo promedio, margen calculado y precio de venta). Almacén sin `costos` arma el borrador con cantidades; quien tiene `entradas` + `costos` pone costo/precio y envía. `entrada_registrar`/`entrada_costear` (0001) quedan para pruebas y datos de ejemplo; la pantalla no los usa.
+- **Importar:** catálogo siempre; existencia (kardex `inicial`, "Carga desde Excel"), precio, costo y margen solo si el admin marca la casilla (`piezas_importar(filas, true)`). Por defecto **"Precio 1" del archivo = precio de COMPRA (costo)** y el precio de venta sale del margen de cada fila (columna Margen) o del margen opcional para las filas sin margen. La pantalla convierte precio → costo antes de llamar a la rpc.
+- **Compras = órdenes de compra** (`/compras`, tabla `entradas`): borrador (`orden_guardar`: por línea cantidad, costo y margen → precio calculado; no toca el inventario) → "Enviar al inventario" (`orden_enviar`: kardex `entrada`, la pieza queda con ese costo, su margen y el precio). Almacén sin `costos` arma el borrador con cantidades; quien tiene `entradas` + `costos` pone costo/precio y envía. `entrada_registrar`/`entrada_costear` (0001) quedan para pruebas y datos de ejemplo; la pantalla no los usa.
 - **Marcas:** `codigo` (TY) + `nombre` (TOYOTA) = UNA marca; el trigger impide crear la otra por separado; buscador e importación aceptan cualquiera de los dos; `marca_unir()` junta duplicadas (modelos y piezas). Exportar usa el código si lo hay.
 - La factura guarda copia de empresa, cliente y piezas (jsonb y líneas): no depende de cambios posteriores.
 - Numeración consecutiva por empresa y sin huecos con `_siguiente()` (`contadores`).
@@ -25,7 +25,7 @@ Es un proyecto **aparte** del Portal LBC (`C:\Proyectos\metas-lbc`). Carpeta: `C
 - Modelo combinado = fila de `modelos` con `incluye` (ids de modelos sencillos). `piezas_buscar` lo expande.
 - Año: `anio_desde`–`anio_hasta`; sin año = sirve para todos.
 - Disponible = existencia − retenido. "Con existencia" en el buscador = disponible > 0.
-- Margen: `empresas.margen_modo` 'costo' (costo × (1+m)) o 'precio' (costo ÷ (1−m)). Costo promedio ponderado en `_calculo_costo`.
+- Margen POR PIEZA (no hay margen global): `empresas.margen_modo` 'costo' (costo × (1+m)) o 'precio' (costo ÷ (1−m)); `_precio_de` / `_margen_de` (0006). En órdenes de compra la pieza queda con el costo de la última compra, su margen y el precio calculado. `_calculo_costo` (promedio) solo lo usan las rpc antiguas de entradas.
 - Textos de error en español, para mostrarlos tal cual en pantalla.
 - **Formato genérico y neutro** (grises + acento casi negro `--color-acento` en `web/src/index.css`): se vende a cualquier empresa, no solo repuestos. El logo de cada empresa sale de `empresas.logo_path`. Sin emojis en pantalla; íconos de línea en `web/src/lib/Icono.jsx`.
 - Acceso: Empresa (código = `empresas.slug`) + usuario + contraseña → en Supabase el correo es `<usuario>@<empresa>.local`.
@@ -57,6 +57,7 @@ scripts/probar_importar.mjs            importa un archivo real (celdas en JSON) 
 supabase/migrations/0003_…sql          importar existencia y precio (admin)
 supabase/migrations/0004_…sql          marcas con código + marca_unir; órdenes de compra (orden_guardar/enviar/descartar, vista_ordenes)
 supabase/migrations/0005_…sql          calidad sin guion; costo y margen en la importación
+supabase/migrations/0006_…sql          margen por pieza en la orden de compra (_precio_de); la pieza queda con el costo de la última compra
 supabase/tests/verificar_compras.sql   marcas con código, unir, órdenes de compra (28)
 web/src/compras/Ordenes.jsx · Orden.jsx  lista de órdenes y la orden (buscar artículo, costo, precio, margen calculado, enviar)
 ```

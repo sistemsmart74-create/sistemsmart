@@ -142,6 +142,7 @@ export function leerInventario(matriz) {
     conPrecio: filas.filter((r) => r.precio > 0).length,
     conCosto: filas.filter((r) => r.costo > 0).length,
     traeCosto: "costo" in col,
+    traeMargen: "margen" in col,
   };
   return { filas, avisos, errores: [], columnas: Object.keys(col), traeCantidades, resumen };
 }

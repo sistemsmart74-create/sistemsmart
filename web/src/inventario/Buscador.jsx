@@ -4,7 +4,7 @@ import { useSesion } from "../lib/sesion";
 import { Enlace, ir, useRuta } from "../lib/ruta";
 import { useCatalogo } from "../lib/catalogo";
 import { CALIDADES, anios, nombreCalidad, rd } from "../lib/formato";
-import { Cargando, Disponible, Error, Insignia, Titulo, Vacio } from "../lib/ui";
+import { Cargando, Disponible, MensajeError, Insignia, Titulo, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
 import FormPieza from "./FormPieza";
 import Importar from "./Importar";
@@ -118,7 +118,7 @@ export default function Buscador() {
         <datalist id="lista-modelos">{modelosSugeridos.map((m) => <option key={m.id} value={m.nombre} />)}</datalist>
       </section>
 
-      <Error>{error}</Error>
+      <MensajeError>{error}</MensajeError>
       {!res ? <Cargando /> : <Resultados filas={res} />}
 
       {nueva && <FormPieza onCerrar={() => setNueva(false)} onGuardado={(id) => ir(`/inventario/pieza/${id}`)} />}

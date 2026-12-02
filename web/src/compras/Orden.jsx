@@ -3,13 +3,13 @@ import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { ir } from "../lib/ruta";
 import { fecha, numeroDoc, pct, rd } from "../lib/formato";
-import { Campo, Cargando, Error, Vacio } from "../lib/ui";
+import { Campo, Cargando, MensajeError, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
 import { ESTADOS_ORDEN } from "./Ordenes";
 
-// Orden de compra: proveedor, piezas con cuánto costó y en cuánto se va a vender (el margen lo
-// calcula el sistema). Se guarda como borrador y "Enviar al inventario" suma la existencia,
-// guarda el costo promedio y pone el precio de venta (rpc orden_guardar / orden_enviar).
+// Orden de compra: proveedor y, por cada pieza, cantidad, COSTO y MARGEN (cada pieza el suyo);
+// el sistema calcula el precio de venta. Se guarda como borrador y "Enviar al inventario" suma la
+// existencia y deja la pieza con ese costo, ese margen y ese precio (rpc orden_guardar / orden_enviar).
 export default function Orden({ id }) {
   const { puede, empresa, articulo } = useSesion();
   const verCostos = puede("costos");
@@ -40,7 +40,8 @@ export default function Orden({ id }) {
           const p = piezas.find((x) => x.id === l.pieza_id) ?? {};
           const c = costos.find((x) => x.linea_id === l.id);
           return { pieza_id: l.pieza_id, referencia: p.referencia, nombre: p.nombre, existencia: p.existencia, cantidad: String(l.cantidad),
-                   costo: c?.costo_unitario != null ? String(c.costo_unitario) : "", precio: l.precio_nuevo != null ? String(l.precio_nuevo) : "",
+                   costo: c?.costo_unitario != null ? String(c.costo_unitario) : "", margen: c?.margen != null ? String(c.margen) : "",
+                   precio: l.precio_nuevo != null ? String(l.precio_nuevo) : "",
                    costo_promedio: c?.costo_promedio, precio_anterior: l.precio_anterior };
         }));
       } catch (e) { setError(e.message); }
@@ -55,29 +56,39 @@ export default function Orden({ id }) {
   if (!orden) return <Cargando />;
   if (orden.noExiste) return <Vacio titulo="La orden no existe" />;
   const editable = orden.estado === "borrador";
+  const sobrePrecio = empresa.margen_modo === "precio";
   const margen = (c, p) => {
     c = Number(c); p = Number(p);
     if (!(c > 0 && p > 0)) return null;
-    return empresa.margen_modo === "precio" ? (1 - c / p) * 100 : (p / c - 1) * 100;
+    return sobrePrecio ? (1 - c / p) * 100 : (p / c - 1) * 100;
   };
+  /** Precio de venta = costo + margen de la pieza (igual que la base: _precio_de). */
+  const precioDe = (c, m) => {
+    if (c === "" || m === "" || c == null || m == null) return null;
+    c = Number(c); m = Number(m);
+    if (!(c > 0) || !(m >= 0) || (sobrePrecio && m >= 100)) return null;
+    return Math.round((sobrePrecio ? c / (1 - m / 100) : c * (1 + m / 100)) * 100) / 100;
+  };
+  const precioLinea = (l) => (editable && verCostos ? precioDe(l.costo, l.margen) : l.precio === "" ? null : Number(l.precio));
   const tot = lineas.reduce((t, l) => ({
     unidades: t.unidades + (Number(l.cantidad) || 0),
     costo: t.costo + (Number(l.cantidad) || 0) * (Number(l.costo) || 0),
-    venta: t.venta + (Number(l.cantidad) || 0) * (Number(l.precio) || 0),
+    venta: t.venta + (Number(l.cantidad) || 0) * (precioLinea(l) || 0),
   }), { unidades: 0, costo: 0, venta: 0 });
 
   const poner = (i, k, v) => setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
-  function agregar(p, costoActual) {
+  function agregar(p, actual) {
     if (lineas.some((l) => l.pieza_id === p.id)) return setError(`${p.referencia} ya está en la orden.`);
     setError("");
     setLineas((ls) => [...ls, { pieza_id: p.id, referencia: p.referencia, nombre: p.nombre, existencia: p.existencia, cantidad: "1",
-      costo: costoActual != null ? String(costoActual) : "", precio: p.precio > 0 ? String(p.precio) : "" }]);
+      costo: actual?.costo != null ? String(actual.costo) : "", margen: actual?.margen != null ? String(actual.margen) : "",
+      precio: p.precio > 0 ? String(p.precio) : "" }]);
   }
 
   async function guardar() {
     const datos = lineas.map((l) => ({
       pieza_id: l.pieza_id, cantidad: Number(l.cantidad),
-      ...(verCostos ? { costo: l.costo === "" ? null : Number(l.costo), precio: l.precio === "" ? null : Number(l.precio) } : {}),
+      ...(verCostos ? { costo: l.costo === "" ? null : Number(l.costo), margen: l.margen === "" ? null : Number(l.margen) } : {}),
     }));
     if (datos.some((l) => !(l.cantidad > 0) || !Number.isInteger(l.cantidad))) throw new Error("Revise las cantidades: deben ser números enteros mayores que cero.");
     const r = await q(db.rpc("orden_guardar", {
@@ -142,26 +153,27 @@ export default function Orden({ id }) {
                   <th className="rotulo px-3 py-2.5 text-right">Hay hoy</th>
                   <th className="rotulo px-3 py-2.5 text-right">Cantidad</th>
                   {verCostos && <th className="rotulo px-3 py-2.5 text-right">Costo unit.</th>}
+                  {verCostos && <th className="rotulo px-3 py-2.5 text-right">Margen %</th>}
                   <th className="rotulo px-3 py-2.5 text-right">Precio de venta</th>
-                  {verCostos && <th className="rotulo px-3 py-2.5 text-right">Margen</th>}
                   {verCostos && <th className="rotulo px-3 py-2.5 text-right">Subtotal costo</th>}
                   {editable && <th />}
                 </tr>
               </thead>
               <tbody>
                 {lineas.map((l, i) => {
-                  const m = margen(l.costo, l.precio);
+                  const pv = precioLinea(l);
                   return (
                     <tr key={l.pieza_id} className="border-b border-borde last:border-0 align-middle">
                       <td className="px-4 py-2"><div className="font-mono font-medium">{l.referencia}</div><div className="text-suave">{l.nombre}</div></td>
                       <td className="px-3 py-2 text-right tabular-nums text-suave">{l.existencia ?? "—"}</td>
                       <td className="px-3 py-2 text-right"><Numero v={l.cantidad} on={(v) => poner(i, "cantidad", v)} editable={editable} ancho="w-20" /></td>
                       {verCostos && <td className="px-3 py-2 text-right"><Numero v={l.costo} on={(v) => poner(i, "costo", v)} editable={editable} /></td>}
+                      {verCostos && <td className="px-3 py-2 text-right"><Numero v={l.margen} on={(v) => poner(i, "margen", v)} editable={editable} ancho="w-20" /></td>}
                       <td className="px-3 py-2 text-right">
-                        {verCostos ? <Numero v={l.precio} on={(v) => poner(i, "precio", v)} editable={editable} /> : <span className="tabular-nums">{l.precio ? rd(l.precio) : "—"}</span>}
-                        {l.precio_anterior != null && Number(l.precio_anterior) !== Number(l.precio) && <div className="text-xs text-suave">antes {rd(l.precio_anterior)}</div>}
+                        <span className={`tabular-nums ${pv ? "font-semibold" : "text-suave"}`}>{pv ? rd(pv) : verCostos && editable ? "Ponga costo y margen" : "—"}</span>
+                        {l.precio_anterior != null && Number(l.precio_anterior) !== pv && <div className="text-xs text-suave">antes {rd(l.precio_anterior)}</div>}
+                        {editable && !l.precio_anterior && l.precio !== "" && pv != null && Number(l.precio) !== pv && <div className="text-xs text-suave">hoy {rd(l.precio)}</div>}
                       </td>
-                      {verCostos && <td className={`px-3 py-2 text-right tabular-nums ${m == null ? "text-suave" : m < 0 ? "font-medium text-error" : ""}`}>{m == null ? "—" : pct(Math.round(m * 100) / 100)}</td>}
                       {verCostos && <td className="num px-3 py-2">{rd((Number(l.cantidad) || 0) * (Number(l.costo) || 0))}</td>}
                       {editable && <td className="px-2 py-2"><button className="btn-fantasma py-1" aria-label="Quitar" onClick={() => setLineas((ls) => ls.filter((_, j) => j !== i))}><Icono nombre="cerrar" /></button></td>}
                     </tr>
@@ -174,8 +186,8 @@ export default function Orden({ id }) {
                   <td />
                   <td className="px-3 py-2.5 text-right tabular-nums">{tot.unidades}</td>
                   {verCostos && <td />}
+                  {verCostos && <td className="px-3 py-2.5 text-right tabular-nums text-suave" title="Margen de toda la orden">{tot.costo > 0 && tot.venta > 0 ? pct(Math.round(margen(tot.costo, tot.venta) * 100) / 100) : "—"}</td>}
                   <td className="num px-3 py-2.5">{rd(tot.venta)}</td>
-                  {verCostos && <td className="px-3 py-2.5 text-right tabular-nums">{tot.costo > 0 ? pct(Math.round(margen(tot.costo, tot.venta) * 100) / 100) : "—"}</td>}
                   {verCostos && <td className="num px-3 py-2.5">{rd(tot.costo)}</td>}
                   {editable && <td />}
                 </tr>
@@ -185,10 +197,11 @@ export default function Orden({ id }) {
         )}
       </section>
 
-      <div className="mt-4"><Error>{error}</Error></div>
+      <div className="mt-4"><MensajeError>{error}</MensajeError></div>
       {editable && (
         <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-          {!verCostos && <span className="mr-auto text-sm text-suave">El costo y el precio los pone quien tiene el permiso de costos; después se envía al inventario.</span>}
+          {!verCostos && <span className="mr-auto text-sm text-suave">El costo y el margen los pone quien tiene el permiso de costos; después se envía al inventario.</span>}
+          {verCostos && <span className="mr-auto text-sm text-suave">Precio de venta = costo {sobrePrecio ? "÷ (1 − margen)" : "× (1 + margen)"}. Cada pieza con su margen.</span>}
           {id && <button className="btn-fantasma text-error" onClick={() => accion("descartar")} disabled={!!ocupado}>Descartar</button>}
           <button className="btn-secundario" onClick={() => accion("guardar")} disabled={!!ocupado || !lineas.length}>{ocupado === "guardar" ? "Guardando…" : "Guardar borrador"}</button>
           {verCostos && puede("entradas") && (
@@ -228,9 +241,9 @@ function BuscarPieza({ onElegir, verCostos, articulo }) {
   }, [t]);
 
   async function elegir(p) {
-    let costo = null;
-    if (verCostos) costo = (await q(db.from("piezas_costos").select("costo").eq("pieza_id", p.id).maybeSingle()))?.costo ?? null;
-    onElegir(p, costo);
+    // Se proponen el costo y el margen que la pieza tiene hoy (se pueden cambiar).
+    const actual = verCostos ? await q(db.from("piezas_costos").select("costo, margen").eq("pieza_id", p.id).maybeSingle()) : null;
+    onElegir(p, actual);
     setT(""); setRes([]);
   }
 

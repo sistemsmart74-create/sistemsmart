@@ -3,7 +3,7 @@ import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { useCatalogo } from "../lib/catalogo";
 import { TIPOS_MOVIMIENTO, anios, fecha, nombreCalidad, numeroDoc, pct, rd } from "../lib/formato";
-import { Campo, Cargando, Error, Insignia, Vacio, Ventana } from "../lib/ui";
+import { Campo, Cargando, MensajeError, Insignia, Vacio, Ventana } from "../lib/ui";
 import Icono from "../lib/Icono";
 import FormPieza from "./FormPieza";
 
@@ -37,7 +37,7 @@ export default function Ficha({ id }) {
 
   useEffect(() => { cargar(); }, [cargar]);
 
-  if (error) return <Error>{error}</Error>;
+  if (error) return <MensajeError>{error}</MensajeError>;
   if (!d || !catalogo) return <Cargando />;
   if (!d.pieza) return <Vacio titulo={`${articulo.singular} no encontrada`}>Vuelva al inventario y búsquela otra vez.</Vacio>;
 
@@ -238,7 +238,7 @@ function CostoMargen({ pieza, costo, onCerrar, onGuardado }) {
             Usar el precio calculado como precio de venta
           </label>
         )}
-        <Error>{error}</Error>
+        <MensajeError>{error}</MensajeError>
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-secundario" onClick={onCerrar}>Cancelar</button>
           <button className="btn-primario" disabled={guardando}>{guardando ? "Guardando…" : "Guardar"}</button>

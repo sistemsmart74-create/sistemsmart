@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { db, MODO_DEMO, textoError } from "./lib/conexion";
-import { Campo, Error } from "./lib/ui";
+import { Campo, MensajeError } from "./lib/ui";
 import Icono from "./lib/Icono";
 
 // Acceso: Empresa (código) + usuario + contraseña. En Supabase el correo es
@@ -42,7 +42,7 @@ function EntrarReal() {
       <Campo etiqueta="Empresa"><input className="campo" value={f.empresa} onChange={cambiar("empresa")} autoComplete="organization" required /></Campo>
       <Campo etiqueta="Usuario"><input className="campo" value={f.usuario} onChange={cambiar("usuario")} autoComplete="username" required /></Campo>
       <Campo etiqueta="Contraseña"><input className="campo" type="password" value={f.clave} onChange={cambiar("clave")} autoComplete="current-password" required /></Campo>
-      <Error>{error}</Error>
+      <MensajeError>{error}</MensajeError>
       <button className="btn-primario w-full" disabled={enviando}>{enviando ? "Entrando…" : "Entrar"}</button>
     </form>
   );

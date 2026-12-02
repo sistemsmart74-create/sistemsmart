@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { db, q } from "../lib/conexion";
 import { refrescarCatalogo, useCatalogo } from "../lib/catalogo";
-import { Cargando, Error, Titulo, Vacio } from "../lib/ui";
+import { Cargando, MensajeError, Titulo, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
 
 // Marcas y modelos (permiso editar_piezas). Un modelo COMBINADO (HILUX/FORTUNER) se arma
@@ -23,7 +23,7 @@ export default function Catalogo() {
   return (
     <>
       <Titulo antetitulo="Inventario">Marcas y modelos</Titulo>
-      <div className="mb-4"><Error>{error}</Error></div>
+      <div className="mb-4"><MensajeError>{error}</MensajeError></div>
       <div className="grid gap-4 md:grid-cols-[18rem_1fr]">
         <section className="tarjeta overflow-hidden">
           <h2 className="border-b border-borde px-4 py-3 font-medium">Marcas</h2>

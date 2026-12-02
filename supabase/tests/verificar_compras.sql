@@ -127,18 +127,31 @@ select prueba.falla(format('select orden_guardar(%s, null, null, null, %L)', pru
 select prueba.guarda('oc2', (orden_guardar(null, null, null, null,
   jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = 'A-1-R'), 'cantidad', 6, 'costo', 1200, 'precio', 1500))) ->> 'id')::bigint);
 select orden_enviar(prueba.id('oc2'));
-select prueba.ok((select costo || '/' || margen from piezas_costos where pieza_id = (select id from piezas where referencia = 'A-1-R')) = '1100.00/36.36'
+select prueba.ok((select costo || '/' || margen from piezas_costos where pieza_id = (select id from piezas where referencia = 'A-1-R')) = '1200.00/25.00'
                  and (select existencia || '/' || precio from piezas where referencia = 'A-1-R') = '12/1500.00',
-                 'Costo promedio (6 a 1000 + 6 a 1200 = 1100) y margen sobre ese costo con el precio nuevo (36.36 %)');
+                 'La pieza queda con el costo de la última compra (1200), su margen (25 %) y el precio nuevo');
+
+-- Margen por pieza: costo + margen → el sistema calcula el precio
+select prueba.guarda('oc4', (orden_guardar(null, null, null, null, jsonb_build_array(
+  jsonb_build_object('pieza_id', (select id from piezas where referencia = 'A-1-R'), 'cantidad', 1, 'costo', 1000, 'margen', 40),
+  jsonb_build_object('pieza_id', (select id from piezas where referencia = 'A-2-R'), 'cantidad', 1, 'costo', 500, 'margen', 10))) ->> 'id')::bigint);
+select prueba.ok((select string_agg(l.precio_nuevo::text, ',' order by c.costo_unitario desc) from entradas_lineas l
+                    join entradas_costos c on c.linea_id = l.id where l.entrada_id = prueba.id('oc4')) = '1400.00,550.00',
+                 'Cada pieza con su margen: 1000 + 40 % = 1,400; 500 + 10 % = 550');
+select orden_enviar(prueba.id('oc4'));
+select prueba.ok((select string_agg(c.costo || '/' || c.margen || '/' || p.precio, ' ' order by p.referencia)
+                    from piezas p join piezas_costos c on c.pieza_id = p.id where p.referencia in ('A-1-R', 'A-2-R'))
+                 = '1000.00/40.00/1400.00 500.00/10.00/550.00',
+                 'Al enviar, cada pieza guarda su costo, su margen y su precio de venta');
 
 -- Descartar un borrador
 select prueba.guarda('oc3', (orden_guardar(null, null, null, null,
   jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = 'A-2-R'), 'cantidad', 1))) ->> 'id')::bigint);
 select orden_descartar(prueba.id('oc3'));
 select prueba.ok((select estado from entradas where id = prueba.id('oc3')) = 'anulada'
-                 and (select existencia from piezas where referencia = 'A-2-R') = 2, 'Descartar un borrador no toca el inventario');
+                 and (select existencia from piezas where referencia = 'A-2-R') = 3, 'Descartar un borrador no toca el inventario');
 select prueba.falla(format('select orden_descartar(%s)', prueba.id('oc')), 'Solo se descarta', 'Una orden enviada no se descarta');
-select prueba.ok((select string_agg(numero::text, ',' order by numero) from entradas) = '1,2,3', 'Órdenes con número consecutivo');
+select prueba.ok((select string_agg(numero::text, ',' order by numero) from entradas) = '1,2,3,4', 'Órdenes con número consecutivo');
 
 select prueba.como('aaaaaaaa-0000-0000-0000-000000000002');
 select prueba.ok((select count(*) from vista_ordenes where total_costo is not null) = 0, 'Ventas no ve el costo de las órdenes');

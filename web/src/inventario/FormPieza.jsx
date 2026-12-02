@@ -3,7 +3,7 @@ import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { useCatalogo } from "../lib/catalogo";
 import { CALIDADES, calidadPorSufijo, calidadSugerida, nombreCalidad } from "../lib/formato";
-import { Campo, Error, Ventana } from "../lib/ui";
+import { Campo, MensajeError, Ventana } from "../lib/ui";
 
 // Crear o editar una pieza. Cada grupo de datos se habilita según el permiso de la persona:
 // datos (editar_piezas), ubicación (editar_ubicacion) y precio (editar_precios).
@@ -130,7 +130,7 @@ export default function FormPieza({ pieza, onCerrar, onGuardado }) {
         </div>
 
         {nueva && <p className="text-sm text-suave">La pieza se crea con existencia 0. La cantidad entra con una entrada de mercancía.</p>}
-        <Error>{error}</Error>
+        <MensajeError>{error}</MensajeError>
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-secundario" onClick={onCerrar}>Cancelar</button>
           <button className="btn-primario" disabled={guardando}>{guardando ? "Guardando…" : nueva ? `Crear ${articulo.singular.toLowerCase()}` : "Guardar cambios"}</button>

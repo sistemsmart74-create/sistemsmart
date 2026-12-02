@@ -3,7 +3,7 @@ import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { Enlace, ir } from "../lib/ruta";
 import { fecha, numeroDoc, rd } from "../lib/formato";
-import { Cargando, Error, Titulo, Vacio } from "../lib/ui";
+import { Cargando, MensajeError, Titulo, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
 
 // Órdenes de compra: la mercancía entra al inventario SOLO al tocar "Enviar al inventario".
@@ -40,7 +40,7 @@ export default function Ordenes() {
             className={`rounded-full px-3 py-1 text-sm ${estado === v ? "bg-zinc-900 text-white" : "bg-superficie text-zinc-700 ring-1 ring-borde hover:bg-zinc-50"}`}>{t}</button>
         ))}
       </div>
-      <Error>{error}</Error>
+      <MensajeError>{error}</MensajeError>
       {!filas ? <Cargando /> : filas.length === 0 ? (
         <div className="tarjeta"><Vacio icono="lista" titulo="No hay órdenes">Cree una con «Nueva orden de compra».</Vacio></div>
       ) : (

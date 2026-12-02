@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { db, q } from "./lib/conexion";
 import { CAMPOS_BASE } from "./lib/sesion";
-import { Campo, Cargando, Error, Titulo } from "./lib/ui";
+import { Campo, Cargando, MensajeError, Titulo } from "./lib/ui";
 import Icono from "./lib/Icono";
 
 // SUPERUSUARIO de la plataforma (quien vende AlmacenSmart): da de alta empresas y decide,
@@ -26,13 +26,13 @@ export default function Plataforma() {
   }
   useEffect(() => { cargar(); }, []);
 
-  if (!empresas) return <><Error>{error}</Error><Cargando /></>;
+  if (!empresas) return <><MensajeError>{error}</MensajeError><Cargando /></>;
   const empresa = empresas.find((e) => e.id === elegida) ?? empresas[0];
 
   return (
     <>
       <Titulo antetitulo="Superusuario">Empresas</Titulo>
-      <div className="mb-4"><Error>{error}</Error></div>
+      <div className="mb-4"><MensajeError>{error}</MensajeError></div>
       <div className="grid gap-4 md:grid-cols-[18rem_1fr]">
         <section className="tarjeta overflow-hidden">
           <ul className="py-1">
@@ -101,7 +101,7 @@ function ConfigCampos({ empresa, onGuardado }) {
 
       <div className="mt-5 flex items-center justify-end gap-3">
         {estado && <span className="text-sm text-ok">{estado}</span>}
-        <Error>{error}</Error>
+        <MensajeError>{error}</MensajeError>
         <button className="btn-primario" onClick={guardar}>Guardar campos</button>
       </div>
     </section>
