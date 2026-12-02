@@ -1,5 +1,5 @@
 {
-  "name": "inventario-web",
+  "name": "almacensmart-web",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -11,6 +11,7 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",
     "@supabase/supabase-js": "^2.120.0",
+    "exceljs": "^4.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

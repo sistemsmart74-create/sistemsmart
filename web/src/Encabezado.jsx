@@ -4,9 +4,9 @@ import { Enlace, useRuta } from "./lib/ruta";
 import Icono from "./lib/Icono";
 
 export default function Encabezado() {
-  const { perfil, empresa, puede } = useSesion();
+  const { perfil, empresa, plataforma, puede } = useSesion();
   const { camino } = useRuta();
-  const menu = [
+  const menu = plataforma ? [{ a: "/", texto: "Empresas", activo: true }] : [
     { a: "/inventario", texto: "Inventario", activo: camino === "/" || camino.startsWith("/inventario") },
     puede("editar_piezas") && { a: "/catalogo", texto: "Marcas y modelos", activo: camino === "/catalogo" },
   ].filter(Boolean);
@@ -23,7 +23,7 @@ export default function Encabezado() {
           {empresa?.logo_path
             ? <img src={empresa.logo_path} alt="" className="h-8 w-auto rounded bg-white p-0.5" />
             : <span className="grid size-8 place-items-center rounded bg-white/10"><Icono nombre="caja" /></span>}
-          <span className="max-w-48 truncate font-semibold">{empresa?.nombre}</span>
+          <span className="max-w-48 truncate font-semibold">{plataforma ? "AlmacenSmart" : empresa?.nombre}</span>
         </Enlace>
         <nav className="flex h-full items-stretch gap-1 text-sm">
           {menu.map((m) => (
@@ -35,7 +35,7 @@ export default function Encabezado() {
         </nav>
         <div className="ml-auto flex items-center gap-3 text-sm">
           <span className="hidden items-center gap-2 text-zinc-300 sm:flex">
-            <Icono nombre="usuario" />{perfil.nombre}
+            <Icono nombre="usuario" />{plataforma ? "Superusuario" : perfil.nombre}
           </span>
           <button className="btn-fantasma text-zinc-300 hover:bg-white/10 hover:text-white" onClick={() => db.auth.signOut()}>
             <Icono nombre="salir" /><span className="hidden sm:inline">Salir</span>

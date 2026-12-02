@@ -8,7 +8,10 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'admin@demo.local'),
   ('00000000-0000-0000-0000-0000000000a2', 'ventas@demo.local'),
   ('00000000-0000-0000-0000-0000000000a3', 'almacen@demo.local'),
-  ('00000000-0000-0000-0000-0000000000a4', 'consulta@demo.local');
+  ('00000000-0000-0000-0000-0000000000a4', 'consulta@demo.local'),
+  ('00000000-0000-0000-0000-0000000000f1', 'superusuario@plataforma.local');
+-- Superusuario de la plataforma (quien vende el sistema): configura empresas y campos; no ve sus datos.
+insert into plataforma_admins values ('00000000-0000-0000-0000-0000000000f1');
 
 insert into empresas (slug, nombre, rnc, telefono, whatsapp, direccion, pie_factura)
 values ('demo', 'Empresa Demo', '000-00000-0', '809-000-0000', '809-000-0000',

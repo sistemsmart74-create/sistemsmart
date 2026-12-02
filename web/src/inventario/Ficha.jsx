@@ -10,7 +10,8 @@ import FormPieza from "./FormPieza";
 // Ficha interna de la pieza: datos, cantidades, en qué conduce está retenida, a quién se
 // vendió, kardex, costo/margen (permiso 'costos') e historial de cambios (admin).
 export default function Ficha({ id }) {
-  const { perfil, puede } = useSesion();
+  const { perfil, puede, campo, articulo } = useSesion();
+  const ver = (k) => campo(k).activo;
   const catalogo = useCatalogo();
   const [d, setD] = useState(null);
   const [error, setError] = useState("");
@@ -38,7 +39,7 @@ export default function Ficha({ id }) {
 
   if (error) return <Error>{error}</Error>;
   if (!d || !catalogo) return <Cargando />;
-  if (!d.pieza) return <Vacio titulo="La pieza no existe">Vuelva al inventario y búsquela otra vez.</Vacio>;
+  if (!d.pieza) return <Vacio titulo={`${articulo.singular} no encontrada`}>Vuelva al inventario y búsquela otra vez.</Vacio>;
 
   const p = d.pieza;
   const marca = catalogo.marca(p.marca_id)?.nombre;
@@ -62,14 +63,14 @@ export default function Ficha({ id }) {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-lg font-semibold">{p.referencia}</span>
-                <Insignia tono="contorno">{nombreCalidad(p.calidad)}</Insignia>
+                {ver("calidad") && p.calidad && <Insignia tono="contorno">{nombreCalidad(p.calidad)}</Insignia>}
                 {!p.activa && <Insignia tono="oscuro">Inactiva</Insignia>}
               </div>
               <h1 className="mt-1 text-2xl font-semibold tracking-tight">{p.nombre}</h1>
               <div className="mt-1 text-suave">
-                {[marca, modelo?.nombre, anios(p.anio_desde, p.anio_hasta)].filter(Boolean).join(" · ")}
+                {[ver("marca") && marca, ver("modelo") && modelo?.nombre, ver("anio") && anios(p.anio_desde, p.anio_hasta)].filter(Boolean).join(" · ")}
               </div>
-              {modelo?.incluye.length > 0 && (
+              {ver("modelo") && modelo?.incluye.length > 0 && (
                 <div className="mt-1 text-sm text-suave">
                   Sirve para: {modelo.incluye.map((i) => catalogo.modelo(i)?.nombre).join(", ")}
                 </div>
@@ -79,9 +80,9 @@ export default function Ficha({ id }) {
           </div>
 
           <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-borde pt-5 text-sm sm:grid-cols-4">
-            <Dato t="Ubicación"><span className="inline-flex items-center gap-1 text-base font-semibold"><Icono nombre="ubicacion" className="size-4 text-suave" />{p.ubicacion ?? "Sin ubicación"}</span></Dato>
+            {ver("ubicacion") && <Dato t={campo("ubicacion").nombre}><span className="inline-flex items-center gap-1 text-base font-semibold"><Icono nombre="ubicacion" className="size-4 text-suave" />{p.ubicacion ?? "Sin ubicación"}</span></Dato>}
             <Dato t="Precio"><span className="text-base font-semibold tabular-nums">{p.precio > 0 ? rd(p.precio) : "Sin precio"}</span></Dato>
-            <Dato t="Código alterno"><span className="font-mono">{p.codigo_alterno ?? "—"}</span></Dato>
+            {ver("codigo_alterno") && <Dato t={campo("codigo_alterno").nombre}><span className="font-mono">{p.codigo_alterno ?? "—"}</span></Dato>}
             <Dato t="Stock mínimo">{p.stock_minimo}</Dato>
             {p.notas && <Dato t="Notas" className="col-span-2 sm:col-span-4">{p.notas}</Dato>}
           </dl>
@@ -117,7 +118,7 @@ export default function Ficha({ id }) {
           fila={(r) => [<span className="font-mono">{numeroDoc("C", r.conduce_numero)}</span>,
                         <>{r.cliente_nombre}<div className="text-xs text-suave">Registró {r.creado_nombre} · {r.estado === "preparado" ? "Ya buscado" : "Por buscar"}</div></>,
                         fecha(r.creado_en), <b className="tabular-nums">{r.cantidad}</b>]} />
-        <Tabla titulo="Ventas de esta pieza" vacio="Todavía no se ha vendido."
+        <Tabla titulo="Ventas" vacio="Todavía no se ha vendido."
           columnas={["Factura", "Cliente", "Fecha", "Cant.", "Precio"]} filas={d.ventas}
           fila={(v) => [<span className={`font-mono ${v.anulada ? "line-through text-suave" : ""}`}>{numeroDoc("F", v.factura_numero)}</span>,
                         <>{v.cliente_nombre}{v.anulada && <div className="text-xs text-error">Anulada</div>}</>,

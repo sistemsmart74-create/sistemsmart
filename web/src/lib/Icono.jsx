@@ -15,6 +15,9 @@ const TRAZOS = {
   candado: <><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
   catalogo: <><path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v6H4zM14 15h6v6h-6z" /></>,
   reloj: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  descargar: <><path d="M12 4v11M7 10l5 5 5-5" /><path d="M5 20h14" /></>,
+  subir: <><path d="M12 15V4M7 9l5-5 5 5" /><path d="M5 20h14" /></>,
+  empresa: <><path d="M4 21V5l8-2v18M12 9h8v12" /><path d="M8 8h.01M8 12h.01M8 16h.01M16 13h.01M16 17h.01" /></>,
   aviso: <><path d="M12 3 2 20h20z" /><path d="M12 10v4M12 17h.01" /></>,
 };
 

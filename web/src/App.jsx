@@ -6,17 +6,19 @@ import Encabezado from "./Encabezado";
 import Buscador from "./inventario/Buscador";
 import Ficha from "./inventario/Ficha";
 import Catalogo from "./inventario/Catalogo";
+import Plataforma from "./Plataforma";
 
 export default function App() {
-  const { cargando, perfil, puede } = useSesion();
+  const { cargando, perfil, plataforma, puede } = useSesion();
   const { camino } = useRuta();
 
   if (cargando) return <div className="mx-auto max-w-6xl px-4"><Cargando texto="Preparando el sistema…" /></div>;
-  if (!perfil) return <Login />;
+  if (!perfil && !plataforma) return <Login />;
 
   let pagina;
   const ficha = camino.match(/^\/inventario\/pieza\/(\d+)$/);
-  if (ficha) pagina = <Ficha id={Number(ficha[1])} />;
+  if (plataforma) pagina = <Plataforma />;
+  else if (ficha) pagina = <Ficha id={Number(ficha[1])} />;
   else if (camino === "/catalogo" && puede("editar_piezas")) pagina = <Catalogo />;
   else if (camino === "/" || camino === "/inventario") pagina = <Buscador />;
   else pagina = <Vacio titulo="Esta página no existe">Use el menú de arriba.</Vacio>;

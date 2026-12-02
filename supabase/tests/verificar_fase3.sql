@@ -1,0 +1,104 @@
+-- ════════════════════════════════════════════════════════════════════════════
+-- Fase 3 · Importar catálogo, campos del superusuario, calidad opcional, referencia única.
+-- Mismo formato que verificar_fase1.sql (transacción + ROLLBACK; resultado en prueba.r).
+-- ════════════════════════════════════════════════════════════════════════════
+create schema prueba;
+create table prueba.r (n int, ok boolean, prueba text, detalle text);
+create table prueba.v (k text primary key, id bigint);
+grant usage on schema prueba to authenticated;
+grant all on all tables in schema prueba to authenticated;
+create function prueba.ok(c boolean, m text, d text default null) returns void language sql as $$
+  insert into prueba.r select coalesce(max(n), 0) + 1, coalesce(c, false), m, d from prueba.r
+$$;
+create function prueba.falla(p_sql text, p_frag text, m text) returns void language plpgsql as $$
+begin
+  begin
+    execute p_sql;
+    perform prueba.ok(false, m, 'no dio error');
+  exception when others then
+    perform prueba.ok(sqlerrm ilike '%' || p_frag || '%', m, sqlerrm);
+  end;
+end $$;
+create function prueba.id(p_k text) returns bigint language sql stable as $$ select id from prueba.v where k = p_k $$;
+create function prueba.como(p_user uuid) returns void language plpgsql as $$
+begin
+  execute 'reset role';
+  perform set_config('request.jwt.claim.sub', coalesce(p_user::text, ''), true);
+  if p_user is not null then execute 'set local role authenticated'; end if;
+end $$;
+grant execute on all functions in schema prueba to authenticated;
+
+insert into auth.users (id, email) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'admin@a'), ('aaaaaaaa-0000-0000-0000-000000000002', 'ventas@a'),
+  ('cccccccc-0000-0000-0000-000000000001', 'super@plataforma');
+insert into plataforma_admins values ('cccccccc-0000-0000-0000-000000000001');
+with e as (insert into empresas (slug, nombre) values ('emp-a', 'Empresa A') returning id) insert into prueba.v select 'empA', id from e;
+insert into usuarios (user_id, empresa_id, nombre, usuario, es_admin, permisos) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', prueba.id('empA'), 'Admin', 'admin', true, '{}'),
+  ('aaaaaaaa-0000-0000-0000-000000000002', prueba.id('empA'), 'Ventas', 'ventas', false, '{conduces,facturar}');
+
+-- ── Importar ──
+select prueba.como('aaaaaaaa-0000-0000-0000-000000000002');
+select prueba.falla($$select piezas_importar('[{"referencia":"X-1","nombre":"X"}]')$$, 'No tiene permiso', 'Ventas no importa');
+
+select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
+select prueba.falla($$select piezas_importar('[{"referencia":"X-1","nombre":"", "fila": 9}]')$$, 'Fila 9', 'Fila sin nombre: dice cuál es');
+select prueba.falla($$select piezas_importar('[{"referencia":"X-1","nombre":"X","anio_desde":2010,"anio_hasta":2005,"fila":4}]')$$,
+                    'Fila 4', 'Rango de años al revés: dice la fila');
+create temp table _r1 as select piezas_importar($$[
+  {"fila": 8,  "referencia": "52119-0K010-R", "alterno": "52119-0K010", "nombre": "bumper  del", "marca": "TY", "modelo": "HILUX/ FORTUNER", "anio_desde": 2006, "anio_hasta": 2015, "ubicacion": "z-71"},
+  {"fila": 9,  "referencia": "81105-0K010-G", "nombre": "PANTALLA DEL RH", "marca": "TY", "modelo": "HILUX", "anio_desde": 2006, "anio_hasta": 2008},
+  {"fila": 10, "referencia": "195R-15", "nombre": "GOMA 195R15", "marca": null, "modelo": null},
+  {"fila": 11, "referencia": "52119-0K010-R", "nombre": "REPETIDA", "marca": "TY", "modelo": "HILUX"},
+  {"fila": 12, "referencia": "12335703-R", "alterno": "12335703", "nombre": "BUMPER TRASERO", "marca": "CV", "modelo": "TRAILBLAZER", "anio_desde": 2002, "anio_hasta": 2007, "ubicacion": "Z-08"}
+]$$::jsonb) as r;
+grant select on _r1 to authenticated;
+select prueba.ok((select r from _r1) @> '{"filas": 4, "nuevas": 4, "actualizadas": 0, "marcas_nuevas": 2}',
+                 'Importa 4 piezas nuevas (la repetida vale una vez) y crea 2 marcas', (select r::text from _r1));
+select prueba.ok((select nombre || '|' || ubicacion || '|' || calidad from piezas where referencia = '52119-0K010-R') = 'BUMPER DEL|Z-71|reemplazo',
+                 'Vale la primera fila de la repetida; calidad por sufijo; ubicación en mayúsculas');
+select prueba.ok((select m.nombre from piezas p join modelos m on m.id = p.modelo_id where p.referencia = '52119-0K010-R') = 'HILUX/FORTUNER'
+                 and (select cardinality(incluye) from modelos where nombre = 'HILUX/FORTUNER') = 2
+                 and exists (select 1 from modelos where nombre = 'FORTUNER' and cardinality(incluye) = 0),
+                 'HILUX/FORTUNER queda como modelo combinado y FORTUNER se crea como sencillo');
+select prueba.ok((select count(*) from piezas_buscar(p_modelo => 'fortuner')) = 1
+                 and (select count(*) from piezas_buscar(p_modelo => 'hilux')) = 2,
+                 'Lo importado responde al buscador (Fortuner 1, Hilux 2)');
+select prueba.ok((select calidad is null and marca_id is null from piezas where referencia = '195R-15'),
+                 'Sin sufijo ni marca: se importa sin calidad y sin marca');
+select prueba.ok((select codigo_alterno from piezas where referencia = '12335703-R') = '12335703', 'Código alterno numérico como texto');
+select prueba.ok((select count(*) from historial where tabla = 'piezas' and accion = 'crear') = 4, 'Cada pieza importada queda en el historial');
+
+-- Segunda vez: actualiza solo lo que cambió; una celda vacía no borra
+create temp table _r2 as select piezas_importar($$[
+  {"fila": 8, "referencia": "52119-0k010-r ", "nombre": "BUMPER DELANTERO", "marca": "TY", "modelo": "HILUX/FORTUNER", "anio_desde": 2006, "anio_hasta": 2015},
+  {"fila": 9, "referencia": "81105-0K010-G", "nombre": "PANTALLA DEL RH", "marca": "TY", "modelo": "HILUX", "anio_desde": 2006, "anio_hasta": 2008}
+]$$::jsonb) as r;
+grant select on _r2 to authenticated;
+select prueba.ok((select r from _r2) @> '{"nuevas": 0, "actualizadas": 1, "sin_cambios": 1}',
+                 'Al volver a subir: 1 actualizada, 1 sin cambios, ninguna nueva', (select r::text from _r2));
+select prueba.ok((select nombre || '|' || ubicacion from piezas where referencia = '52119-0K010-R') = 'BUMPER DELANTERO|Z-71',
+                 'Cambia el nombre y la ubicación vacía en el archivo no borra la que había');
+select prueba.ok((select existencia + precio from piezas where referencia = '52119-0K010-R') = 0,
+                 'La importación no toca existencia ni precio');
+
+-- Referencia única y calidad opcional al crear a mano
+select prueba.falla($$insert into piezas (nombre, referencia) values ('OTRA', '81105-0K010-G')$$, 'duplicate', 'La referencia no se repite en la empresa');
+insert into piezas (nombre, referencia) values ('Aceite 20W50', 'ACE-20W50');
+select prueba.ok((select calidad from piezas where referencia = 'ACE-20W50') is null, 'Se puede crear una pieza sin calidad');
+insert into piezas (nombre, referencia) values ('Casi igual', '81105-0K010G');
+select prueba.ok((select count(*) from piezas_buscar(p_referencia => '81105-0K010')) = 2,
+                 'Referencias casi iguales son piezas distintas y el buscador trae las dos');
+
+-- ── Campos del superusuario ──
+select prueba.falla(format('select plataforma_campos(%s, %L)', prueba.id('empA'), '{"marca": {"nombre": "Fabricante", "activo": true}}'),
+                    'Solo el superusuario', 'El admin de la empresa no configura los campos');
+select prueba.falla($$update empresas set campos = '{}'$$, 'permission denied', 'Ni los cambia por su cuenta');
+select prueba.como('cccccccc-0000-0000-0000-000000000001');
+select plataforma_campos(prueba.id('empA'), '{"calidad": {"nombre": "Calidad", "activo": false}, "articulo": {"singular": "Artículo", "plural": "Artículos"}}');
+select prueba.ok((select campos -> 'calidad' ->> 'activo' = 'false' and campos -> 'articulo' ->> 'singular' = 'Artículo'
+                    and campos -> 'marca' ->> 'nombre' = 'Marca' from empresas where id = prueba.id('empA')),
+                 'El superusuario apaga Calidad y renombra Pieza → Artículo (lo demás queda igual)');
+select prueba.ok((select count(*) from piezas) = 0, 'El superusuario no ve las piezas de la empresa');
+
+select prueba.como(null);

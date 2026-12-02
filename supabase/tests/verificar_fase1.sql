@@ -102,8 +102,6 @@ select prueba.ok((select calidad from piezas where id = prueba.id('p2')) = 'reem
                  'La calidad sale del sufijo de la referencia (-R = reemplazo)');
 select prueba.falla($$insert into piezas (nombre, referencia, calidad) values ('X', 'X-1-G', 'usada')$$,
                     'termina en -G', 'Sufijo y calidad no pueden contradecirse');
-select prueba.falla($$insert into piezas (nombre, referencia) values ('X', 'X-1')$$,
-                    'Elija la calidad', 'Sin sufijo, la calidad es obligatoria');
 select prueba.falla($$insert into piezas (nombre, referencia, calidad, existencia) values ('X', 'X-1', 'original', 9)$$,
                     'permission denied', 'Nadie crea una pieza con existencia a mano');
 select prueba.falla(format('update piezas set existencia = 50 where id = %s', prueba.id('p1')),

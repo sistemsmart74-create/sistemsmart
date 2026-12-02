@@ -1,7 +1,7 @@
-# Plan · Sistema de inventario, conduces y facturas para negocios de repuestos
+# Plan · AlmacenSmart (inventario, conduces y facturas)
 
-Nombre del proyecto: **provisional** (`inventario-repuestos`), pendiente de elegir. Debe ser **genérico**:
-se venderá también a empresas que no son de repuestos.
+Nombre: **AlmacenSmart** (genérico: se venderá también a empresas que no son de repuestos).
+El primer cliente es un negocio de repuestos.
 Se vende a varios negocios: una sola instalación, cada empresa con sus datos separados.
 
 ## Decisiones confirmadas (1-dic-2026)
@@ -17,6 +17,13 @@ Se vende a varios negocios: una sola instalación, cada empresa con sus datos se
 - **Precio general** por pieza; cada cliente puede tener su **descuento** (%).
 - **Inventario:** primero se crea la estructura, luego se importa el Excel del cliente.
 - **Formato genérico y neutro** (grises), sin colores de una marca. El logo de cada empresa se carga más adelante.
+- **Superusuario de la plataforma** (por encima de los admins): da de alta empresas y decide, para cada
+  una, cómo se llaman los campos y cuáles se usan (Pieza → Artículo; Marca, Modelo, Año, Calidad,
+  Código alterno y Ubicación se pueden renombrar o apagar). No ve los datos de las empresas.
+- **Importar / exportar (1-dic-2026):** mismo formato que el inventario del cliente
+  (Referencia · Alterno · Nombre · Marca · Modelo · Año · Ubic. · Exist. · Precio 1).
+  Al importar se guardan todos los datos **menos existencia y precio** (la existencia entra con
+  entradas; el precio, con costo + margen). Lo exportado se puede editar y volver a subir.
 
 ## Inventario
 - **Buscador con una barra por dato**, combinables: Nombre · Marca · Modelo · Año ·
@@ -82,7 +89,9 @@ editar_ubicacion · **Consulta** = ninguno (solo mira).
 1. **Base de datos** ✅ (`0001_esquema.sql`, 99 comprobaciones en local).
 2. **Pantallas de inventario** ✅ (vista previa local): inicio de sesión, buscador, ficha, alta y
    edición de piezas, costo y margen, marcas y modelos. Formato neutro.
-3. **Importar el inventario** del Excel del cliente (vista previa fila por fila, todo o nada).
+3. **Importar y exportar** ✅ (`0002`): vista previa con avisos (repetidas, casi iguales, años mal
+   escritos, sin calidad), todo o nada, actualiza sin duplicar. Probado con el archivo real del cliente
+   (20,161 filas: lectura 1.3 s e importación 2.3 s en el navegador). Campos del superusuario.
 4. **Clientes y conduces:** crear, retener, orden de búsqueda, preparar, anular.
 5. **Factura:** PDF, imprimir, WhatsApp.
 6. **Entradas, costos, ajustes y reportes** (más vendidas, sin movimiento, valor del inventario).
@@ -90,7 +99,16 @@ editar_ubicacion · **Consulta** = ninguno (solo mira).
 8. **Publicación:** proyecto de Supabase, dominio, Cloudflare; piloto con el cliente.
 9. **Extras:** etiquetas QR, conteo físico, devoluciones, alertas de retención vencida y stock mínimo.
 
+## Lo que trae el inventario real del cliente (para revisar con él)
+- Marcas en código (TY, HD, NS, HY, FD, IZ, CV, MZ, MB…): se guardan tal cual; se pueden renombrar.
+- 8 referencias repetidas exactas y 49 grupos casi iguales (`60261-SWA-A00G` / `60261SWA-A00G`).
+- 21 años mal escritos ("2020-202", "1998-1997"…): se importan sin año.
+- 1,290 referencias terminan en G/R/U **sin guion** (`04630-SDA-A90G`): hoy quedan sin calidad.
+- 77 modelos combinados (HILUX/FORTUNER, TAHOE/AVALANCHE/SUBURBAN…) se crean solos.
+
 ## Pendientes por confirmar
+- ¿Las referencias que terminan en G/R/U sin guion también indican la calidad?
+- Existencia inicial al arrancar: ¿se carga desde el Excel (columna Exist.) como "carga inicial" una sola vez?
 - Nombre del sistema y dominio.
 - ¿Una pieza sin año (universal) debe salir al buscar cualquier año? Hoy sí.
 - Precio con o sin ITBIS (hoy el precio es final, sin desglose).

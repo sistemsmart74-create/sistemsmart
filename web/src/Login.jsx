@@ -12,8 +12,8 @@ export default function Login() {
         <div className="mb-8 flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-md bg-zinc-900 text-white"><Icono nombre="caja" className="size-5" /></span>
           <div>
-            <div className="text-lg font-semibold leading-tight">Inventario y facturación</div>
-            <div className="text-sm text-suave">Ingrese para continuar</div>
+            <div className="text-lg font-semibold leading-tight">AlmacenSmart</div>
+            <div className="text-sm text-suave">Inventario, conduces y facturación</div>
           </div>
         </div>
         {MODO_DEMO ? <EntrarDemo /> : <EntrarReal />}

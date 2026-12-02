@@ -1,7 +1,7 @@
-# Inventario y conduces para negocios de repuestos
+# AlmacenSmart · inventario, conduces y facturas (multiempresa)
 
 El plan completo y las decisiones están en [PLAN.md](PLAN.md). Este archivo resume cómo trabajar en el repo.
-Es un proyecto **aparte** del Portal LBC (`C:\Proyectos\metas-lbc`): otro repo, otro proyecto de Supabase, otro dominio. Reutiliza sus patrones, nunca sus datos.
+Es un proyecto **aparte** del Portal LBC (`C:\Proyectos\metas-lbc`). Carpeta: `C:\Proyectos\almacensmart`: otro repo, otro proyecto de Supabase, otro dominio. Reutiliza sus patrones, nunca sus datos.
 
 ## Reglas que no se rompen
 - **Varias empresas:** toda tabla de datos lleva `empresa_id` (default `mi_empresa()`) y RLS `empresa_id = mi_empresa()`. La plataforma no ve datos de las empresas.
@@ -9,13 +9,16 @@ Es un proyecto **aparte** del Portal LBC (`C:\Proyectos\metas-lbc`): otro repo, 
 - Conduces, entradas, facturas y movimientos **no se escriben directo**: solo con rpc (todo o nada). Facturas no se editan ni se borran; se anulan.
 - **Permisos por persona** (`usuarios.permisos`, catálogo en el `check` y en PLAN.md); el admin (`es_admin`) los tiene todos. Las rpc usan `tengo_permiso()`. Un permiso nuevo = valor en el `check` + PLAN.md + pantalla.
 - Costo y margen solo con el permiso `costos` (`piezas_costos`, `entradas_costos`).
+- **Superusuario** (`plataforma_admins`, `es_plataforma()`): crea empresas y configura `empresas.campos` con `plataforma_campos()` (nombre y si se usa cada campo; el admin no puede cambiarlo). La web lo lee con `campo(k)` / `articulo` de `useSesion()`; todo campo nuevo de pantalla debe respetarlo.
+- **El Excel del cliente (`*.xlsx`) no se sube nunca al repo** (está en `.gitignore`). Importar NO guarda existencia ni precio.
 - La factura guarda copia de empresa, cliente y piezas (jsonb y líneas): no depende de cambios posteriores.
 - Numeración consecutiva por empresa y sin huecos con `_siguiente()` (`contadores`).
 - **Privilegios:** la migración quita todo a `anon`/`authenticated` y concede por columna. Cada migración nueva repite el patrón (Supabase da todo por defecto).
 - Las fases van en orden y **se pregunta al usuario antes de pasar a la siguiente**. Aplicar SQL a producción siempre pide aprobación.
 
 ## Convenciones
-- Calidad por sufijo de la referencia: `-G` genuina, `-R` reemplazo, `-U` usada (`piezas_antes` la deduce y rechaza contradicciones).
+- Calidad por sufijo de la referencia: `-G` genuina, `-R` reemplazo, `-U` usada (`piezas_antes` la deduce y rechaza contradicciones). Es opcional (0002).
+- Referencia única por empresa, exacta (`piezas_referencia_unica`): "60261-SWA-A00G" y "60261SWA-A00G" son distintas; el buscador trae las dos.
 - Modelo combinado = fila de `modelos` con `incluye` (ids de modelos sencillos). `piezas_buscar` lo expande.
 - Año: `anio_desde`–`anio_hasta`; sin año = sirve para todos.
 - Disponible = existencia − retenido. "Con existencia" en el buscador = disponible > 0.
@@ -41,6 +44,13 @@ web/src/inventario/Buscador.jsx        una barra por dato, casillas de existenci
 web/src/inventario/Ficha.jsx           ficha: cantidades, retenida en conduces, ventas, kardex, costo y margen, historial
 web/src/inventario/FormPieza.jsx       crear/editar: cada grupo según su permiso (datos, ubicación, precio)
 web/src/inventario/Catalogo.jsx        marcas, modelos y modelos combinados
+supabase/migrations/0002_…sql          calidad opcional, referencia única, empresas.campos + plataforma_campos, piezas_buscar con p_desde, piezas_importar
+supabase/tests/verificar_fase3.sql     importar, campos del superusuario, calidad opcional, referencia única (20)
+web/src/inventario/excelInventario.js  lector puro del Excel (encabezado en cualquier fila, columnas por nombre, años "2016-2020", avisos)
+web/src/inventario/exportarInventario.js  leer celdas (exceljs) y exportar con el mismo formato de importación
+web/src/inventario/Importar.jsx        archivo → vista previa con avisos → piezas_importar → resultado
+web/src/Plataforma.jsx                 superusuario: empresas (alta) y campos por empresa
+scripts/probar_importar.mjs            importa un archivo real (celdas en JSON) en un Postgres local y mide tiempos
 ```
 
 ## Cómo probar

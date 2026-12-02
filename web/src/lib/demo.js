@@ -16,6 +16,7 @@ export const USUARIOS_DEMO = [
   { id: "00000000-0000-0000-0000-0000000000a2", nombre: "María Ventas", detalle: "Clientes, conduces y facturar" },
   { id: "00000000-0000-0000-0000-0000000000a3", nombre: "Pedro Almacén", detalle: "Entradas, preparar y ubicaciones" },
   { id: "00000000-0000-0000-0000-0000000000a4", nombre: "Luisa Consulta", detalle: "Solo mira" },
+  { id: "00000000-0000-0000-0000-0000000000f1", nombre: "Superusuario", detalle: "Plataforma: empresas y campos (no ve sus datos)" },
 ];
 
 let db;

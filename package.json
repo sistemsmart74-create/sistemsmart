@@ -1,7 +1,7 @@
 {
-  "name": "inventario-repuestos",
+  "name": "almacensmart",
   "version": "1.0.0",
-  "description": "Inventario, conduces y facturas para negocios de repuestos (varias empresas)",
+  "description": "AlmacenSmart: inventario, conduces y facturas (multiempresa)",
   "scripts": {
     "probar": "node scripts/probar_local.mjs"
   },

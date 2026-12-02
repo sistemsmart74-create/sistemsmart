@@ -14,7 +14,8 @@ const vacio = { nombre: "", referencia: "", codigo_alterno: "", marca_id: "", mo
 const aTexto = (p) => Object.fromEntries(Object.keys(vacio).map((k) => [k, p?.[k] == null ? "" : String(p[k])]));
 
 export default function FormPieza({ pieza, onCerrar, onGuardado }) {
-  const { puede } = useSesion();
+  const { puede, campo, articulo } = useSesion();
+  const ver = (k) => campo(k).activo;
   const catalogo = useCatalogo();
   const nueva = !pieza;
   const [f, setF] = useState(() => (nueva ? vacio : aTexto(pieza)));
@@ -45,7 +46,6 @@ export default function FormPieza({ pieza, onCerrar, onGuardado }) {
     };
     if (datos.anio_hasta != null && datos.anio_desde == null) return setError("Ponga el año desde.");
     if (datos.anio_hasta != null && datos.anio_hasta < datos.anio_desde) return setError("El año hasta no puede ser menor que el año desde.");
-    if (!datos.calidad) return setError("Elija la calidad (o termine la referencia en -G, -R o -U).");
 
     // Al editar, solo se envía lo que cambió.
     let envio = datos;
@@ -72,25 +72,25 @@ export default function FormPieza({ pieza, onCerrar, onGuardado }) {
   }
 
   return (
-    <Ventana titulo={nueva ? "Nueva pieza" : `Editar ${pieza.referencia}`} onCerrar={onCerrar}>
+    <Ventana titulo={nueva ? `Agregar ${articulo.singular.toLowerCase()}` : `Editar ${pieza.referencia}`} onCerrar={onCerrar}>
       <form onSubmit={guardar} className="space-y-5">
         <fieldset disabled={!pDatos} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Campo etiqueta="Descripción" className="sm:col-span-2">
             <input className="campo" value={f.nombre} onChange={cambiar("nombre")} placeholder="Ej.: Bumper delantero" required />
           </Campo>
-          <Campo etiqueta="Referencia universal" ayuda="Termine en -G (genuina), -R (reemplazo) o -U (usada) y la calidad se pone sola.">
+          <Campo etiqueta="Referencia" ayuda={ver("calidad") ? "Termine en -G (genuina), -R (reemplazo) o -U (usada) y la calidad se pone sola." : null}>
             <input className="campo font-mono" value={f.referencia} onChange={cambiar("referencia")} placeholder="52119-0K010-G" required />
           </Campo>
-          <Campo etiqueta="Código alterno (opcional)">
+          {ver("codigo_alterno") ? <Campo etiqueta={`${campo("codigo_alterno").nombre} (opcional)`}>
             <input className="campo font-mono" value={f.codigo_alterno} onChange={cambiar("codigo_alterno")} />
-          </Campo>
-          <Campo etiqueta="Marca">
+          </Campo> : <div className="hidden sm:block" />}
+          {ver("marca") && <Campo etiqueta={campo("marca").nombre}>
             <select className="campo" value={f.marca_id} onChange={(e) => setF((v) => ({ ...v, marca_id: e.target.value, modelo_id: "" }))}>
               <option value="">Sin marca</option>
               {catalogo?.marcas.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
             </select>
-          </Campo>
-          <Campo etiqueta="Modelo" ayuda={modelos.some((m) => m.incluye.length) ? "Los combinados (p. ej. HILUX/FORTUNER) aparecen al buscar cualquiera de sus modelos." : null}>
+          </Campo>}
+          {ver("modelo") && ver("marca") && <Campo etiqueta={campo("modelo").nombre} ayuda={modelos.some((m) => m.incluye.length) ? "Los combinados (p. ej. HILUX/FORTUNER) aparecen al buscar cualquiera de sus modelos." : null}>
             <select className="campo" value={f.modelo_id} onChange={cambiar("modelo_id")} disabled={!f.marca_id}>
               <option value="">{f.marca_id ? "Sin modelo" : "Elija primero la marca"}</option>
               {modelos.filter((m) => !m.incluye.length).map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
@@ -100,17 +100,17 @@ export default function FormPieza({ pieza, onCerrar, onGuardado }) {
                 </optgroup>
               )}
             </select>
-          </Campo>
-          <div className="grid grid-cols-2 gap-4">
-            <Campo etiqueta="Año desde"><input className="campo" value={f.anio_desde} onChange={cambiar("anio_desde")} inputMode="numeric" maxLength={4} placeholder="2016" /></Campo>
-            <Campo etiqueta="Año hasta"><input className="campo" value={f.anio_hasta} onChange={cambiar("anio_hasta")} inputMode="numeric" maxLength={4} placeholder="2020" /></Campo>
-          </div>
-          <Campo etiqueta="Calidad" ayuda={sufijo ? "Sale del sufijo de la referencia." : null}>
-            <select className="campo" value={calidad} onChange={cambiar("calidad")} disabled={!!sufijo} required>
-              <option value="">Elija…</option>
+          </Campo>}
+          {ver("anio") && <div className="grid grid-cols-2 gap-4">
+            <Campo etiqueta={`${campo("anio").nombre} desde`}><input className="campo" value={f.anio_desde} onChange={cambiar("anio_desde")} inputMode="numeric" maxLength={4} placeholder="2016" /></Campo>
+            <Campo etiqueta={`${campo("anio").nombre} hasta`}><input className="campo" value={f.anio_hasta} onChange={cambiar("anio_hasta")} inputMode="numeric" maxLength={4} placeholder="2020" /></Campo>
+          </div>}
+          {ver("calidad") && <Campo etiqueta={campo("calidad").nombre} ayuda={sufijo ? "Sale del sufijo de la referencia." : null}>
+            <select className="campo" value={calidad} onChange={cambiar("calidad")} disabled={!!sufijo}>
+              <option value="">Sin calidad</option>
               {CALIDADES.map((c) => <option key={c.valor} value={c.valor}>{c.nombre} ({c.sufijo})</option>)}
             </select>
-          </Campo>
+          </Campo>}
           <Campo etiqueta="Stock mínimo" ayuda="Se marca en ámbar cuando lo disponible llega a este número.">
             <input className="campo" value={f.stock_minimo} onChange={cambiar("stock_minimo")} inputMode="numeric" placeholder="0" />
           </Campo>
@@ -120,9 +120,9 @@ export default function FormPieza({ pieza, onCerrar, onGuardado }) {
         </fieldset>
 
         <div className="grid grid-cols-1 gap-4 border-t border-borde pt-5 sm:grid-cols-2">
-          <Campo etiqueta="Ubicación" ayuda={!pUbic ? "Necesita el permiso de ubicación." : null}>
+          {ver("ubicacion") ? <Campo etiqueta={campo("ubicacion").nombre} ayuda={!pUbic ? "Necesita el permiso de ubicación." : null}>
             <input className="campo font-medium uppercase" value={f.ubicacion} onChange={cambiar("ubicacion")} placeholder="TRAMO A-01" disabled={!pUbic} />
-          </Campo>
+          </Campo> : <div className="hidden sm:block" />}
           <Campo etiqueta="Precio de venta (RD$)"
                  ayuda={!pPrecio ? "Necesita el permiso de precios. Normalmente lo calcula el sistema al poner costo y margen." : null}>
             <input className="campo tabular-nums" value={f.precio} onChange={cambiar("precio")} inputMode="decimal" placeholder="0.00" disabled={!pPrecio} />
@@ -133,7 +133,7 @@ export default function FormPieza({ pieza, onCerrar, onGuardado }) {
         <Error>{error}</Error>
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-secundario" onClick={onCerrar}>Cancelar</button>
-          <button className="btn-primario" disabled={guardando}>{guardando ? "Guardando…" : nueva ? "Crear pieza" : "Guardar cambios"}</button>
+          <button className="btn-primario" disabled={guardando}>{guardando ? "Guardando…" : nueva ? `Crear ${articulo.singular.toLowerCase()}` : "Guardar cambios"}</button>
         </div>
       </form>
     </Ventana>
