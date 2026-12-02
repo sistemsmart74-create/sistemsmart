@@ -1,7 +1,7 @@
 # AlmacenSmart · inventario, conduces y facturas (multiempresa)
 
 El plan completo y las decisiones están en [PLAN.md](PLAN.md). Este archivo resume cómo trabajar en el repo.
-Es un proyecto **aparte** del Portal LBC (`C:\Proyectos\metas-lbc`). Carpeta: `C:\Proyectos\almacensmart`: otro repo, otro proyecto de Supabase, otro dominio. Reutiliza sus patrones, nunca sus datos.
+Es un proyecto **aparte** del Portal LBC (`C:\Proyectos\metas-lbc`). Carpeta: `C:\Proyectos\inventario-repuestos` (pendiente renombrarla a `almacensmart`): otro repo, otro proyecto de Supabase, otro dominio. Reutiliza sus patrones, nunca sus datos.
 
 ## Reglas que no se rompen
 - **Varias empresas:** toda tabla de datos lleva `empresa_id` (default `mi_empresa()`) y RLS `empresa_id = mi_empresa()`. La plataforma no ve datos de las empresas.
