@@ -19,6 +19,17 @@ const TRADUCCIONES = [
 ];
 export const textoError = (m) => TRADUCCIONES.find(([re]) => re.test(m))?.[1] ?? m;
 
+/** Llama una Edge Function (en la vista previa, la imita demo.js) y lanza su error en español. */
+export async function llamarFuncion(nombre, body) {
+  const { data, error } = await db.functions.invoke(nombre, { body });
+  if (error) {
+    let texto = error.message;
+    try { texto = (await error.context.json()).error ?? texto; } catch { /* sin cuerpo */ }
+    throw new Error(textoError(texto));
+  }
+  return data;
+}
+
 /** Devuelve los datos o lanza el error con un texto para mostrar en pantalla. */
 export async function q(promesa) {
   const { data, error } = await promesa;

@@ -103,16 +103,17 @@ editar_ubicacion · **Consulta** = ninguno (solo mira).
 5. **Factura** ✅: número consecutivo, conduce, quién registró y facturó, descuento del cliente, firma y sello; imprimir, PDF y WhatsApp.
 6. **Compras** ✅ (órdenes de compra con costo y margen por pieza, importar Excel). Falta: ajustes de
    inventario en pantalla y **reportes** (más vendidas, sin movimiento, valor del inventario, ventas por día).
-7. **Usuarios y permisos** ⏭ SIGUIENTE: pantalla del admin para crear accesos (Edge Function `usuarios`,
-   correo `<usuario>@<empresa>.local`) y marcar permisos (plantillas Ventas / Almacén / Consulta);
-   subir el logo (storage). La página Configuración ya tiene datos de la empresa y plantilla del conduce.
-8. **Publicación:** proyecto de Supabase (plan Pro recomendado), dominio, Cloudflare; aplicar migraciones
+7. **Usuarios y permisos** ✅: Configuración → Usuarios y permisos (crear acceso, permisos con plantillas,
+   contraseña, activar/desactivar); el superusuario crea el primer admin de cada empresa. Edge Function
+   `usuarios` escrita (se publica al crear el proyecto de Supabase). Falta: subir el logo (storage).
+8. **Publicación** ⏭ SIGUIENTE: proyecto de Supabase (plan Pro recomendado), dominio, Cloudflare; aplicar migraciones
    0001–0008 con aprobación; correr las pruebas contra Supabase (falta `scripts/verificar.py`); piloto.
 9. **Extras:** plantilla también para la factura (ofrecida, sin respuesta), etiquetas QR, conteo físico,
    devoluciones, alertas de retención vencida y stock mínimo.
 
 ## Estado al 2-dic-2026 (para continuar)
 - Todo está en commits locales (sin GitHub todavía). `npm run probar` → 172 comprobaciones bien.
+- (2-dic, tarde) Usuarios y permisos hechos. Lo siguiente es publicar: crear el proyecto de Supabase, aplicar migraciones con aprobación, publicar la función `usuarios`, crear el superusuario, GitHub + Cloudflare + dominio.
 - Vista previa: `cd web && npx vite --port 5190` → http://localhost:5190 (modo demo: la base corre en el
   navegador; recargar la página la reinicia). Usuarios de ejemplo: Administrador, María Ventas, Pedro
   Almacén, Luisa Consulta y Superusuario.

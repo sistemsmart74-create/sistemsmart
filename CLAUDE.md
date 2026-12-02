@@ -70,7 +70,10 @@ web/src/conduces/Conduces.jsx          lista por estado (por buscar, por factura
 web/src/conduces/NuevoConduce.jsx      cliente de la cartera o nuevo + piezas con PanelFiltros (por defecto solo con existencia); conduce_crear retiene
 web/src/conduces/Conduce.jsx           detalle: imprimir conduce, marcar buscado, facturar, anular
 web/src/conduces/DocumentoConduce.jsx  conduce impreso según `empresas.plantilla_conduce` (0008): columnas y datos que elige el ADMIN de la empresa; lo apagado por el superusuario no sale
-web/src/Configuracion.jsx              (admin) datos de la empresa, cómo se calcula el margen y plantilla del conduce con vista previa
+web/src/Configuracion.jsx              (admin) pestañas: Empresa (datos, cómo se calcula el margen) · Plantilla del conduce · Usuarios y permisos
+web/src/usuarios/Usuarios.jsx          crear acceso (usuario sugerido, contraseña al azar, plantillas de permisos), editar permisos, contraseña, activar/desactivar
+web/src/lib/permisos.js                catálogo PERMISOS (nombre, grupo, descripción) y PLANTILLAS (Ventas, Almacén…)
+supabase/functions/usuarios/index.ts   Edge Function: crear (admin → su empresa; superusuario → empresa_id, primer admin) y clave. En la vista previa la imita demo.js (funcionUsuarios)
 web/src/conduces/Factura.jsx · pdfFactura.js  factura desde la COPIA guardada: imprimir, PDF (jsPDF) y WhatsApp (teléfono: compartir el PDF; PC: descarga + wa.me con el mensaje)
 ```
 

@@ -11,6 +11,58 @@ const migraciones = import.meta.glob("../../../supabase/migrations/*.sql", {
   query: "?raw", import: "default", eager: true,
 });
 
+/** Usuarios para la pantalla de entrada de la vista previa (también los que se crean en ella). */
+export async function usuariosDemo() {
+  const pg = await base();
+  const { rows } = await pg.query(`
+    select u.user_id as id, u.nombre, u.es_admin, u.permisos, u.activo, e.nombre as empresa
+      from usuarios u join empresas e on e.id = u.empresa_id
+    union all
+    select p.user_id, 'Superusuario', false, '{}', true, null from plataforma_admins p
+    order by 6 nulls last, 3 desc, 2`);
+  return rows;
+}
+
+/** Imita la Edge Function "usuarios" (supabase/functions/usuarios/index.ts) con la base del navegador. */
+async function funcionUsuarios(body) {
+  const pg = await base();
+  const fallo = (m) => ({ data: null, error: { message: m, context: { json: async () => ({ error: m }) } } });
+  const quien = await correr("select es_admin() as a, mi_empresa() as e, es_plataforma() as p");
+  if (quien.error) return fallo(quien.error.message);
+  const { a, e, p } = quien.data[0];
+  if (!a && !p) return fallo("Solo el administrador puede crear accesos.");
+  if (String(body.password ?? "").length < 8) return fallo("La contraseña debe tener al menos 8 caracteres.");
+  try {
+    if (body.accion === "crear") {
+      const empresa = p && body.empresa_id ? Number(body.empresa_id) : Number(e);
+      const nombre = String(body.nombre ?? "").trim();
+      const usuario = String(body.usuario ?? "").trim().toLowerCase();
+      if (!nombre) return fallo("Escriba el nombre de la persona.");
+      if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) return fallo("Usuario inválido: de 3 a 30 letras minúsculas, números, punto o guion.");
+      const { rows: emp } = await pg.query("select slug from empresas where id = $1", [empresa]);
+      if (!emp.length) return fallo("La empresa no existe.");
+      const { rows: rep } = await pg.query("select 1 from usuarios where empresa_id = $1 and usuario = $2", [empresa, usuario]);
+      if (rep.length) return fallo(`Ya existe el usuario «${usuario}» en esta empresa.`);
+      const id = crypto.randomUUID();
+      await pg.transaction(async (tx) => {
+        await tx.query("insert into auth.users (id, email) values ($1, $2)", [id, `${usuario}@${emp[0].slug}.local`]);
+        await tx.query("insert into usuarios (user_id, empresa_id, nombre, usuario, es_admin, permisos) values ($1, $2, $3, $4, $5, $6)",
+          [id, empresa, nombre, usuario, body.es_admin === true, [...new Set(body.permisos ?? [])]]);
+      });
+      return { data: { ok: true, user_id: id, usuario, acceso: `${emp[0].slug} / ${usuario}` }, error: null };
+    }
+    if (body.accion === "clave") {
+      const { rows } = await pg.query("select empresa_id from usuarios where user_id = $1", [body.user_id]);
+      if (!rows.length) return fallo("El usuario no existe.");
+      if (!p && Number(rows[0].empresa_id) !== Number(e)) return fallo("El usuario no es de su empresa.");
+      return { data: { ok: true }, error: null };       // en la vista previa no hay contraseñas
+    }
+    return fallo("Acción desconocida");
+  } catch (err) {
+    return fallo(err.message);
+  }
+}
+
 export const USUARIOS_DEMO = [
   { id: "00000000-0000-0000-0000-0000000000a1", nombre: "Administrador", detalle: "Todos los permisos" },
   { id: "00000000-0000-0000-0000-0000000000a2", nombre: "María Ventas", detalle: "Clientes, conduces y facturar" },
@@ -128,9 +180,17 @@ export const cliente = {
     },
   },
   from: (tabla) => new Consulta(tabla),
+  functions: {
+    async invoke(nombre, { body } = {}) {
+      if (nombre === "usuarios") return funcionUsuarios(body ?? {});
+      return { data: null, error: { message: `La función ${nombre} no existe en la vista previa` } };
+    },
+  },
   async rpc(nombre, args = {}) {
     const k = Object.keys(args).filter((a) => args[a] !== undefined);
-    const p = k.map((a) => (args[a] !== null && typeof args[a] === "object" ? JSON.stringify(args[a]) : args[a]));
+    // Lista de textos/números → arreglo de Postgres; objetos o listas de objetos → jsonb.
+    const simple = (v) => Array.isArray(v) && v.every((x) => x === null || typeof x !== "object");
+    const p = k.map((a) => (args[a] !== null && typeof args[a] === "object" && !simple(args[a]) ? JSON.stringify(args[a]) : args[a]));
     const r = await correr(`select * from ${id_(nombre)}(${k.map((a, i) => `${id_(a)} => $${i + 1}`).join(", ")})`, p);
     if (r.error) return r;
     // Función que devuelve un solo valor (jsonb, número…): como Supabase, se entrega el valor.
@@ -141,6 +201,7 @@ export const cliente = {
   },
   preparar: base,
 };
+
 
 
 

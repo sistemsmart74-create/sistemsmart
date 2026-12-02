@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { db, MODO_DEMO, textoError } from "./lib/conexion";
+import { ir } from "./lib/ruta";
 import { Campo, MensajeError } from "./lib/ui";
 import Icono from "./lib/Icono";
 
@@ -34,6 +35,7 @@ function EntrarReal() {
     const email = `${f.usuario.trim().toLowerCase()}@${f.empresa.trim().toLowerCase()}.local`;
     const { error } = await db.auth.signInWithPassword({ email, password: f.clave });
     if (error) setError(/invalid/i.test(error.message) ? "Empresa, usuario o contraseña incorrectos." : textoError(error.message));
+    else ir("/inventario", { reemplazar: true });
     setEnviando(false);
   }
 
@@ -51,11 +53,20 @@ function EntrarReal() {
 function EntrarDemo() {
   const [usuarios, setUsuarios] = useState(null);
   const [entrando, setEntrando] = useState(null);
-  useEffect(() => { import("./lib/demo.js").then((m) => setUsuarios(m.USUARIOS_DEMO)); }, []);
+  useEffect(() => {
+    import("./lib/demo.js").then(async (m) => {
+      const { resumenPermisos } = await import("./lib/permisos.js");
+      setUsuarios((await m.usuariosDemo()).filter((u) => u.activo).map((u) => ({
+        id: u.id, nombre: u.nombre,
+        detalle: u.empresa ? `${u.empresa} · ${resumenPermisos(u)}` : "Plataforma: empresas y campos (no ve sus datos)",
+      })));
+    });
+  }, []);
 
   async function entrar(id) {
     setEntrando(id);
     await db.preparar();            // carga la base de ejemplo la primera vez (unos segundos)
+    ir("/inventario", { reemplazar: true });   // cada quien empieza en Inventario
     await db.auth.entrarDemo(id);
   }
 
@@ -64,6 +75,7 @@ function EntrarDemo() {
       <div className="px-3 pb-2 pt-3 text-sm text-suave">
         Vista previa con datos de ejemplo. Elija con quién entrar para ver lo que puede hacer cada permiso.
       </div>
+      {!usuarios && <div className="px-3 py-4 text-sm text-suave">Preparando la base de ejemplo…</div>}
       {(usuarios ?? []).map((u) => (
         <button key={u.id} onClick={() => entrar(u.id)} disabled={!!entrando}
           className="flex w-full items-center gap-3 rounded-md px-3 py-3 text-left transition-colors hover:bg-zinc-50 disabled:opacity-60">

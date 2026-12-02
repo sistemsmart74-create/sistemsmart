@@ -3,6 +3,7 @@ import { db, q } from "./lib/conexion";
 import { CAMPOS_BASE } from "./lib/sesion";
 import { Campo, Cargando, MensajeError, Titulo } from "./lib/ui";
 import Icono from "./lib/Icono";
+import { NuevoUsuario } from "./usuarios/Usuarios";
 
 // SUPERUSUARIO de la plataforma (quien vende AlmacenSmart): da de alta empresas y decide,
 // para cada una, cómo se llaman los campos y cuáles se usan. No ve los datos de las empresas.
@@ -48,7 +49,12 @@ export default function Plataforma() {
           </ul>
           <NuevaEmpresa onCreada={(id) => { cargar(); setElegida(id); }} onError={setError} />
         </section>
-        {empresa && <ConfigCampos key={empresa.id} empresa={empresa} onGuardado={cargar} />}
+        {empresa && (
+          <div className="space-y-4">
+            <AdminEmpresa empresa={empresa} />
+            <ConfigCampos key={empresa.id} empresa={empresa} onGuardado={cargar} />
+          </div>
+        )}
       </div>
     </>
   );
@@ -104,6 +110,21 @@ function ConfigCampos({ empresa, onGuardado }) {
         <MensajeError>{error}</MensajeError>
         <button className="btn-primario" onClick={guardar}>Guardar campos</button>
       </div>
+    </section>
+  );
+}
+
+/** El primer administrador de la empresa; después él crea a su equipo en Configuración. */
+function AdminEmpresa({ empresa }) {
+  const [abierto, setAbierto] = useState(false);
+  return (
+    <section className="tarjeta flex flex-wrap items-center justify-between gap-3 p-5">
+      <div>
+        <h2 className="font-semibold">Acceso de {empresa.nombre}</h2>
+        <p className="text-sm text-suave">Cree el administrador de la empresa; él crea a su equipo y les da permisos en Configuración.</p>
+      </div>
+      <button className="btn-primario" onClick={() => setAbierto(true)}><Icono nombre="usuario" />Crear administrador</button>
+      {abierto && <NuevoUsuario empresaId={empresa.id} soloAdmin onCerrar={() => setAbierto(false)} />}
     </section>
   );
 }

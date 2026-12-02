@@ -35,7 +35,7 @@ export default function App() {
   else if (camino === "/compras" && compras) pagina = <Ordenes />;
   else if (orden && compras) pagina = <Orden key={orden[1]} id={orden[1] === "nueva" ? null : Number(orden[1])} />;
   else if (camino === "/clientes") pagina = <Clientes />;
-  else if (camino === "/configuracion") pagina = <Configuracion />;
+  else if (camino.startsWith("/configuracion")) pagina = <Configuracion />;
   else if (camino === "/conduces") pagina = <Conduces />;
   else if (camino === "/conduces/nuevo") pagina = <NuevoConduce />;
   else if (conduce) pagina = <Conduce key={conduce[1]} id={Number(conduce[1])} />;

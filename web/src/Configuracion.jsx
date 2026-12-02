@@ -3,19 +3,33 @@ import { db, q } from "./lib/conexion";
 import { useSesion } from "./lib/sesion";
 import { Campo, MensajeError, Titulo, Vacio } from "./lib/ui";
 import DocumentoConduce, { OPCIONES_PLANTILLA, PLANTILLA_BASE, plantillaDe } from "./conduces/DocumentoConduce";
+import { Enlace, useRuta } from "./lib/ruta";
+import Usuarios from "./usuarios/Usuarios";
+
+const PESTANAS = [
+  ["/configuracion", "Empresa"],
+  ["/configuracion/conduce", "Plantilla del conduce"],
+  ["/configuracion/usuarios", "Usuarios y permisos"],
+];
 
 // Configuración de la empresa (solo su administrador): datos que salen en la factura y en el
 // conduce, y la PLANTILLA del conduce (qué columnas y datos se imprimen).
 export default function Configuracion() {
   const { perfil, empresa } = useSesion();
+  const { camino } = useRuta();
   if (!perfil?.es_admin) return <Vacio titulo="Solo el administrador cambia la configuración" />;
   return (
     <>
       <Titulo antetitulo="Administración">Configuración</Titulo>
-      <div className="space-y-6">
-        <DatosEmpresa key={`d${empresa.id}`} empresa={empresa} />
-        <PlantillaConduce key={`p${empresa.id}`} empresa={empresa} />
-      </div>
+      <nav className="mb-5 flex gap-1 border-b border-borde text-sm">
+        {PESTANAS.map(([a, t]) => (
+          <Enlace key={a} a={a} aria-current={camino === a ? "page" : undefined}
+            className={`-mb-px border-b-2 px-3 py-2 ${camino === a ? "border-zinc-900 font-medium text-tinta" : "border-transparent text-suave hover:text-tinta"}`}>{t}</Enlace>
+        ))}
+      </nav>
+      {camino === "/configuracion/conduce" ? <PlantillaConduce key={`p${empresa.id}`} empresa={empresa} />
+        : camino === "/configuracion/usuarios" ? <Usuarios />
+        : <DatosEmpresa key={`d${empresa.id}`} empresa={empresa} />}
     </>
   );
 }
