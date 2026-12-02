@@ -36,22 +36,22 @@ async function todo(filtros) {
   }
 }
 
-/** Exporta con las columnas del formato de importación (se puede editar y volver a subir). */
-export async function exportarInventario({ filtros, empresa }) {
-  const [ExcelJS, filas] = await Promise.all([import("exceljs").then((m) => m.default), todo(filtros)]);
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Inventario", { views: [{ state: "frozen", ySplit: 4 }] });
-  const hoy = new Date().toLocaleDateString("es-DO", { timeZone: "America/Santo_Domingo" });
+/** Costo y margen de todas las piezas (solo quien tiene el permiso de costos los recibe). */
+async function costos() {
+  const mapa = new Map();
+  for (let desde = 0; ; desde += 1000) {
+    const lote = await q(db.from("piezas_costos").select("pieza_id, costo, margen").order("pieza_id").range(desde, desde + 999));
+    lote.forEach((c) => mapa.set(c.pieza_id, c));
+    if (lote.length < 1000) return mapa;
+  }
+}
 
-  ws.getCell("A1").value = empresa?.nombre ?? "";
-  ws.getCell("A1").font = { bold: true, size: 14 };
-  ws.getCell("A2").value = `Inventario al ${hoy} · ${filas.length.toLocaleString("es-DO")} artículos`;
-  ws.getCell("A2").font = { color: { argb: "FF71717A" } };
+const COLUMNAS = [
+  ["Referencia", 22], ["Alterno", 20], ["Nombre", 42], ["Marca", 12], ["Modelo", 24],
+  ["Año", 12], ["Ubic.", 10], ["Exist.", 9], ["Precio 1", 14],
+];
 
-  const columnas = [
-    ["Referencia", 22], ["Alterno", 20], ["Nombre", 42], ["Marca", 12], ["Modelo", 24],
-    ["Año", 12], ["Ubic.", 10], ["Exist.", 9], ["Precio 1", 14],
-  ];
+function encabezado(ws, columnas) {
   const enc = ws.getRow(4);
   columnas.forEach(([t, ancho], i) => {
     const c = enc.getCell(i + 1);
@@ -62,23 +62,61 @@ export async function exportarInventario({ filtros, empresa }) {
     ws.getColumn(i + 1).width = ancho;
   });
   enc.height = 20;
-  ws.autoFilter = { from: "A4", to: "I4" };
+}
+
+async function bajar(wb, nombre) {
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a.download = nombre;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/** Plantilla vacía para la carga inicial de una empresa (con un ejemplo). */
+export async function descargarPlantilla() {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Inventario");
+  ws.getCell("A1").value = "Plantilla de inventario";
+  ws.getCell("A1").font = { bold: true, size: 14 };
+  ws.getCell("A2").value = "Referencia y Nombre son obligatorios. Precio + Costo → el margen se calcula; Costo + Margen → el precio se calcula.";
+  ws.getCell("A2").font = { color: { argb: "FF71717A" } };
+  const cols = [...COLUMNAS, ["Costo", 12], ["Margen %", 10]];
+  encabezado(ws, cols);
+  ws.getRow(5).values = ["52119-0K010-R", "52119-0K010", "BUMPER DELANTERO", "TY", "HILUX/FORTUNER", "2016-2020", "A-01", 5, 1300, 1000, 30];
+  await bajar(wb, "Plantilla inventario.xlsx");
+}
+
+/** Exporta con las columnas del formato de importación (se puede editar y volver a subir). */
+export async function exportarInventario({ filtros, empresa, conCostos = false }) {
+  const [ExcelJS, filas, mapaCostos] = await Promise.all([
+    import("exceljs").then((m) => m.default), todo(filtros), conCostos ? costos() : null]);
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Inventario", { views: [{ state: "frozen", ySplit: 4 }] });
+  const hoy = new Date().toLocaleDateString("es-DO", { timeZone: "America/Santo_Domingo" });
+
+  ws.getCell("A1").value = empresa?.nombre ?? "";
+  ws.getCell("A1").font = { bold: true, size: 14 };
+  ws.getCell("A2").value = `Inventario al ${hoy} · ${filas.length.toLocaleString("es-DO")} artículos`;
+  ws.getCell("A2").font = { color: { argb: "FF71717A" } };
+
+  const columnas = mapaCostos ? [...COLUMNAS, ["Costo", 12], ["Margen %", 10]] : COLUMNAS;
+  encabezado(ws, columnas);
+  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4, column: columnas.length } };
 
   filas.forEach((p, i) => {
     const r = ws.getRow(5 + i);
     r.values = [
-      p.referencia, p.codigo_alterno ?? "", p.nombre, p.marca ?? "", p.modelo ?? "",
+      p.referencia, p.codigo_alterno ?? "", p.nombre, p.marca_codigo ?? p.marca ?? "", p.modelo ?? "",
       p.anio_desde == null ? "" : p.anio_hasta == null ? String(p.anio_desde) : `${p.anio_desde}-${p.anio_hasta}`,
       p.ubicacion ?? "", p.existencia, p.precio,
+      ...(mapaCostos ? [mapaCostos.get(p.id)?.costo ?? "", mapaCostos.get(p.id)?.margen ?? ""] : []),
     ];
     r.getCell(9).numFmt = '#,##0.00';
+    if (mapaCostos) r.getCell(10).numFmt = '#,##0.00';
   });
 
-  const buf = await wb.xlsx.writeBuffer();
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-  a.download = `Inventario ${hoy.replaceAll("/", "-")}.xlsx`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  await bajar(wb, `Inventario ${hoy.replaceAll("/", "-")}.xlsx`);
   return filas.length;
 }

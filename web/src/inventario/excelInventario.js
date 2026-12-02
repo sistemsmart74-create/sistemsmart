@@ -18,6 +18,8 @@ const COLUMNAS = [
   ["ubicacion", (h) => h.startsWith("UBIC")],
   ["existencia", (h) => h.startsWith("EXIST") || h === "CANTIDAD"],
   ["precio", (h) => h.startsWith("PRECIO")],
+  ["costo", (h) => h.startsWith("COSTO")],
+  ["margen", (h) => h.startsWith("MARGEN")],
 ];
 
 /** Texto de una celda: números enteros sin ".0" (los códigos numéricos vienen como número). */
@@ -89,6 +91,9 @@ export function leerInventario(matriz) {
     if (existencia != null && existencia < 0) { negativas.push({ fila: i + 1, referencia, valor: existencia }); existencia = 0; }
     if (existencia != null && !Number.isInteger(existencia)) { decimales.push({ fila: i + 1, referencia, valor: existencia }); existencia = Math.round(existencia); }
     const precio = num(val("precio"));
+    const costo = num(val("costo"));
+    let margen = num(val("margen"));
+    if (margen != null && margen > 0 && margen < 1 && typeof val("margen") === "number") margen = margen * 100;   // 30 % guardado como 0.3
     filas.push({
       fila: i + 1,
       referencia: referencia.toUpperCase(),
@@ -101,6 +106,8 @@ export function leerInventario(matriz) {
       ubicacion: texto(val("ubicacion")) || null,
       existencia,
       precio: precio != null && precio >= 0 ? Math.round(precio * 100) / 100 : null,
+      costo: costo != null && costo >= 0 ? Math.round(costo * 100) / 100 : null,
+      margen: margen != null && margen >= 0 ? Math.round(margen * 100) / 100 : null,
     });
   }
 
@@ -115,8 +122,9 @@ export function leerInventario(matriz) {
   const repetidas = [...porRef.values()].filter((v) => v.length > 1);
   const parecidas = [...porClave.values()].filter((v) => new Set(v.map((r) => r.referencia)).size > 1);
 
-  const conGuion = filas.filter((r) => /-[GRU]$/.test(r.referencia)).length;
-  const sinGuion = filas.filter((r) => /[^-][GRU]$/.test(r.referencia)).length;
+  const calidad = (ref) => (/-G$/.test(ref) ? "genuina" : /-U$/.test(ref) ? "usada" : /-R$/.test(ref) ? "reemplazo" : /G$/.test(ref) ? "genuina" : "reemplazo");
+  const cuenta = { genuina: 0, reemplazo: 0, usada: 0 };
+  filas.forEach((r) => { cuenta[calidad(r.referencia)]++; });
 
   const avisos = [];
   if (negativas.length) avisos.push({ tipo: "aviso", texto: `${negativas.length} filas tienen existencia negativa: se cargan en 0.`, detalle: negativas.map((a) => `Fila ${a.fila}: ${a.referencia} → ${a.valor}`) });
@@ -125,13 +133,15 @@ export function leerInventario(matriz) {
   if (parecidas.length) avisos.push({ tipo: "aviso", texto: `${parecidas.length} grupos de referencias casi iguales (solo cambian guiones o espacios). Se importan como piezas distintas; conviene revisarlas.`, detalle: parecidas.map((v) => [...new Set(v.map((r) => r.referencia))].join("  ·  ")) });
   if (aniosMalos.length) avisos.push({ tipo: "aviso", texto: `${aniosMalos.length} filas tienen el año mal escrito: se importan sin año.`, detalle: aniosMalos.map((a) => `Fila ${a.fila}: ${a.referencia} → «${a.valor}»`) });
   if (sinNombre.length) avisos.push({ tipo: "aviso", texto: `${sinNombre.length} filas sin referencia o sin nombre: no se importan.`, detalle: sinNombre.map((n) => `Fila ${n}`) });
-  if (filas.length - conGuion > 0) avisos.push({ tipo: "info", texto: `${conGuion} referencias traen la calidad (-G, -R, -U). ${filas.length - conGuion} quedan sin calidad${sinGuion ? `, de ellas ${sinGuion} terminan en G, R o U sin guion` : ""}.` });
+  avisos.push({ tipo: "info", texto: `Calidad por la referencia: ${cuenta.genuina.toLocaleString("es-DO")} genuinas, ${cuenta.reemplazo.toLocaleString("es-DO")} reemplazo y ${cuenta.usada.toLocaleString("es-DO")} usadas (sin guion: termina en G = genuina; si no, reemplazo).` });
 
-  const traeCantidades = "existencia" in col || "precio" in col;
+  const traeCantidades = ["existencia", "precio", "costo", "margen"].some((k) => k in col);
   const resumen = {
     existencia: filas.reduce((s, r) => s + (r.existencia ?? 0), 0),
     conExistencia: filas.filter((r) => r.existencia > 0).length,
     conPrecio: filas.filter((r) => r.precio > 0).length,
+    conCosto: filas.filter((r) => r.costo > 0).length,
+    traeCosto: "costo" in col,
   };
   return { filas, avisos, errores: [], columnas: Object.keys(col), traeCantidades, resumen };
 }

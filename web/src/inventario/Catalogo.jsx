@@ -32,7 +32,7 @@ export default function Catalogo() {
               <li key={m.id}>
                 <button onClick={() => setMarcaId(m.id)}
                   className={`flex w-full items-center justify-between px-4 py-2 text-left text-sm ${m.id === marca?.id ? "bg-zinc-100 font-medium" : "hover:bg-zinc-50"}`}>
-                  {m.nombre}
+                  <span>{m.nombre}{m.codigo && <span className="ml-1.5 font-mono text-xs text-suave">{m.codigo}</span>}</span>
                   <span className="text-xs text-suave">{catalogo.modelos.filter((x) => x.marca_id === m.id).length}</span>
                 </button>
               </li>
@@ -46,14 +46,9 @@ export default function Catalogo() {
 
         {marca ? (
           <section className="tarjeta overflow-hidden">
-            <div className="flex items-center justify-between border-b border-borde px-4 py-3">
-              <h2 className="font-medium">Modelos de {marca.nombre}</h2>
-              {modelos.length === 0 && (
-                <button className="btn-fantasma text-error" onClick={() => hacer(() => q(db.from("marcas").delete().eq("id", marca.id)))}>
-                  Borrar marca
-                </button>
-              )}
-            </div>
+            <DatosMarca key={marca.id} marca={marca} marcas={catalogo.marcas} hacer={hacer} sinModelos={modelos.length === 0}
+              onUnida={(destino) => setMarcaId(destino)} />
+            <h3 className="border-b border-borde bg-zinc-50 px-4 py-2 rotulo">Modelos de {marca.nombre}</h3>
             {modelos.length === 0 ? <Vacio titulo="Sin modelos">Agregue el primero abajo.</Vacio> : (
               <ul className="divide-y divide-borde">
                 {modelos.map((m) => (
@@ -76,6 +71,41 @@ export default function Catalogo() {
         ) : <div className="tarjeta"><Vacio titulo="Agregue la primera marca" /></div>}
       </div>
     </>
+  );
+}
+
+/** Nombre y código de la marca (TOYOTA / TY: una sola marca que responde a los dos), y unir. */
+function DatosMarca({ marca, marcas, hacer, sinModelos, onUnida }) {
+  const [f, setF] = useState({ nombre: marca.nombre, codigo: marca.codigo ?? "" });
+  const [destino, setDestino] = useState("");
+  const cambio = f.nombre.trim().toUpperCase() !== marca.nombre || (f.codigo.trim().toUpperCase() || null) !== (marca.codigo ?? null);
+  return (
+    <div className="space-y-3 border-b border-borde p-4">
+      <form className="flex flex-wrap items-end gap-2"
+        onSubmit={(e) => { e.preventDefault(); hacer(() => q(db.from("marcas").update({ nombre: f.nombre.trim(), codigo: f.codigo.trim() || null }).eq("id", marca.id))); }}>
+        <label className="min-w-40 flex-1"><span className="mb-1 block text-xs font-medium text-suave">Nombre</span>
+          <input className="campo" value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} /></label>
+        <label className="w-28"><span className="mb-1 block text-xs font-medium text-suave">Código</span>
+          <input className="campo font-mono uppercase" value={f.codigo} onChange={(e) => setF({ ...f, codigo: e.target.value })} placeholder="TY" /></label>
+        <button className="btn-secundario" disabled={!cambio}>Guardar</button>
+        {sinModelos && <button type="button" className="btn-fantasma text-error" onClick={() => hacer(() => q(db.from("marcas").delete().eq("id", marca.id)))}>Borrar marca</button>}
+      </form>
+      <p className="text-xs text-suave">Se puede escribir el código o el nombre (en el buscador y al importar): es la misma marca.</p>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-suave">¿Está repetida?</span>
+        <select className="campo w-auto" value={destino} onChange={(e) => setDestino(e.target.value)}>
+          <option value="">Unir {marca.nombre} con…</option>
+          {marcas.filter((m) => m.id !== marca.id).map((m) => <option key={m.id} value={m.id}>{m.nombre}{m.codigo ? ` (${m.codigo})` : ""}</option>)}
+        </select>
+        {destino && (
+          <button className="btn-secundario" onClick={async () => {
+            const d = marcas.find((m) => m.id === Number(destino));
+            if (!confirm(`Todo lo de ${marca.nombre} pasa a ${d.nombre} y ${marca.nombre} desaparece. ¿Continuar?`)) return;
+            if (await hacer(() => q(db.rpc("marca_unir", { p_origen: marca.id, p_destino: d.id })))) onUnida(d.id);
+          }}>Unir</button>
+        )}
+      </div>
+    </div>
   );
 }
 

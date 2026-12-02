@@ -64,8 +64,8 @@ select prueba.ok((select m.nombre from piezas p join modelos m on m.id = p.model
 select prueba.ok((select count(*) from piezas_buscar(p_modelo => 'fortuner')) = 1
                  and (select count(*) from piezas_buscar(p_modelo => 'hilux')) = 2,
                  'Lo importado responde al buscador (Fortuner 1, Hilux 2)');
-select prueba.ok((select calidad is null and marca_id is null from piezas where referencia = '195R-15'),
-                 'Sin sufijo ni marca: se importa sin calidad y sin marca');
+select prueba.ok((select calidad = 'reemplazo' and marca_id is null from piezas where referencia = '195R-15'),
+                 'Sin sufijo: reemplazo; sin marca: queda sin marca');
 select prueba.ok((select codigo_alterno from piezas where referencia = '12335703-R') = '12335703', 'Código alterno numérico como texto');
 select prueba.ok((select count(*) from historial where tabla = 'piezas' and accion = 'crear') = 4, 'Cada pieza importada queda en el historial');
 
@@ -85,7 +85,12 @@ select prueba.ok((select existencia + precio from piezas where referencia = '521
 -- Referencia única y calidad opcional al crear a mano
 select prueba.falla($$insert into piezas (nombre, referencia) values ('OTRA', '81105-0K010-G')$$, 'duplicate', 'La referencia no se repite en la empresa');
 insert into piezas (nombre, referencia) values ('Aceite 20W50', 'ACE-20W50');
-select prueba.ok((select calidad from piezas where referencia = 'ACE-20W50') is null, 'Se puede crear una pieza sin calidad');
+select prueba.ok((select calidad from piezas where referencia = 'ACE-20W50') = 'reemplazo', 'Sin guion ni G al final: reemplazo');
+insert into piezas (nombre, referencia) values ('Guardalodo', '04630-SDA-A90G'), ('Otra', '04630-SDA-A90U');
+select prueba.ok((select string_agg(calidad, ',' order by referencia) from piezas where referencia like '04630-SDA-A90%') = 'genuina,reemplazo',
+                 'Sin guion: termina en G = genuina; termina en U = reemplazo');
+insert into piezas (nombre, referencia, calidad) values ('Usada sin sufijo', 'USADA-1', 'usada');
+select prueba.ok((select calidad from piezas where referencia = 'USADA-1') = 'usada', 'Sin guion, la calidad elegida a mano se respeta');
 insert into piezas (nombre, referencia) values ('Casi igual', '81105-0K010G');
 select prueba.ok((select count(*) from piezas_buscar(p_referencia => '81105-0K010')) = 2,
                  'Referencias casi iguales son piezas distintas y el buscador trae las dos');
@@ -131,5 +136,20 @@ select prueba.falla($$select piezas_importar('[{"fila": 30, "referencia": "52119
 select prueba.falla($$select piezas_importar('[{"fila": 31, "referencia": "52119-0K010-R", "nombre": "BUMPER DELANTERO", "existencia": -2}]', true)$$,
                     'negativos', 'No acepta existencia negativa');
 select prueba.ok((select existencia from piezas where referencia = '52119-0K010-R') = 3, 'Si falla, no cambia nada (todo o nada)');
+
+-- ── 0005: costo y margen en la carga inicial (margen sobre el costo) ──
+create temp table _r5 as select piezas_importar($$[
+  {"fila": 2, "referencia": "C-1-G", "nombre": "CON PRECIO Y COSTO", "existencia": 1, "precio": 1300, "costo": 1000},
+  {"fila": 3, "referencia": "C-2-G", "nombre": "CON COSTO Y MARGEN", "existencia": 1, "costo": 1000, "margen": 40},
+  {"fila": 4, "referencia": "C-3-G", "nombre": "LOS TRES", "existencia": 1, "precio": 2000, "costo": 1000, "margen": 25}
+]$$::jsonb, true) as r;
+grant select on _r5 to authenticated;
+select prueba.ok((select r from _r5) @> '{"costos": 3, "precios": 3}', 'Carga 3 costos y 3 precios', (select r::text from _r5));
+select prueba.ok((select string_agg(p.precio || '/' || c.costo || '/' || c.margen, ' ' order by p.referencia)
+                    from piezas p join piezas_costos c on c.pieza_id = p.id where p.referencia like 'C-_-G')
+                 = '1300.00/1000.00/30.00 1400.00/1000.00/40.00 2000.00/1000.00/25.00',
+                 'Precio + costo → margen 30 %; costo + margen → precio 1,400; si trae los tres, se respetan');
+select prueba.falla($$select piezas_importar('[{"fila": 5, "referencia": "C-4-G", "nombre": "X", "costo": -1}]', true)$$,
+                    'Fila 5', 'Costo negativo: dice la fila');
 
 select prueba.como(null);

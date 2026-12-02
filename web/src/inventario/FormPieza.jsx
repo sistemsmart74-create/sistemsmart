@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { useCatalogo } from "../lib/catalogo";
-import { CALIDADES, calidadPorSufijo } from "../lib/formato";
+import { CALIDADES, calidadPorSufijo, calidadSugerida, nombreCalidad } from "../lib/formato";
 import { Campo, Error, Ventana } from "../lib/ui";
 
 // Crear o editar una pieza. Cada grupo de datos se habilita según el permiso de la persona:
@@ -78,7 +78,7 @@ export default function FormPieza({ pieza, onCerrar, onGuardado }) {
           <Campo etiqueta="Descripción" className="sm:col-span-2">
             <input className="campo" value={f.nombre} onChange={cambiar("nombre")} placeholder="Ej.: Bumper delantero" required />
           </Campo>
-          <Campo etiqueta="Referencia" ayuda={ver("calidad") ? "Termine en -G (genuina), -R (reemplazo) o -U (usada) y la calidad se pone sola." : null}>
+          <Campo etiqueta="Referencia" ayuda={ver("calidad") ? "-G genuina, -R reemplazo, -U usada. Sin guion: termina en G = genuina; si no, reemplazo." : null}>
             <input className="campo font-mono" value={f.referencia} onChange={cambiar("referencia")} placeholder="52119-0K010-G" required />
           </Campo>
           {ver("codigo_alterno") ? <Campo etiqueta={`${campo("codigo_alterno").nombre} (opcional)`}>
@@ -107,7 +107,7 @@ export default function FormPieza({ pieza, onCerrar, onGuardado }) {
           </div>}
           {ver("calidad") && <Campo etiqueta={campo("calidad").nombre} ayuda={sufijo ? "Sale del sufijo de la referencia." : null}>
             <select className="campo" value={calidad} onChange={cambiar("calidad")} disabled={!!sufijo}>
-              <option value="">Sin calidad</option>
+              <option value="">{f.referencia.trim() ? `Automática: ${nombreCalidad(calidadSugerida(f.referencia))}` : "Automática"}</option>
               {CALIDADES.map((c) => <option key={c.valor} value={c.valor}>{c.nombre} ({c.sufijo})</option>)}
             </select>
           </Campo>}

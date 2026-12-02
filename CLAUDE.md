@@ -10,14 +10,17 @@ Es un proyecto **aparte** del Portal LBC (`C:\Proyectos\metas-lbc`). Carpeta: `C
 - **Permisos por persona** (`usuarios.permisos`, catálogo en el `check` y en PLAN.md); el admin (`es_admin`) los tiene todos. Las rpc usan `tengo_permiso()`. Un permiso nuevo = valor en el `check` + PLAN.md + pantalla.
 - Costo y margen solo con el permiso `costos` (`piezas_costos`, `entradas_costos`).
 - **Superusuario** (`plataforma_admins`, `es_plataforma()`): crea empresas y configura `empresas.campos` con `plataforma_campos()` (nombre y si se usa cada campo; el admin no puede cambiarlo). La web lo lee con `campo(k)` / `articulo` de `useSesion()`; todo campo nuevo de pantalla debe respetarlo.
-- **El Excel del cliente (`*.xlsx`) no se sube nunca al repo** (está en `.gitignore`). Importar NO guarda existencia ni precio.
+- **El Excel del cliente (`*.xlsx`) no se sube nunca al repo** (está en `.gitignore`).
+- **Importar:** catálogo siempre; existencia (kardex `inicial`, "Carga desde Excel"), precio, costo y margen solo si el admin marca la casilla (`piezas_importar(filas, true)`). Precio + costo → margen; costo + margen → precio.
+- **Compras = órdenes de compra** (`/compras`, tabla `entradas`): borrador (`orden_guardar`, no toca el inventario) → "Enviar al inventario" (`orden_enviar`: kardex `entrada`, costo promedio, margen calculado y precio de venta). Almacén sin `costos` arma el borrador con cantidades; quien tiene `entradas` + `costos` pone costo/precio y envía. `entrada_registrar`/`entrada_costear` (0001) quedan para pruebas y datos de ejemplo; la pantalla no los usa.
+- **Marcas:** `codigo` (TY) + `nombre` (TOYOTA) = UNA marca; el trigger impide crear la otra por separado; buscador e importación aceptan cualquiera de los dos; `marca_unir()` junta duplicadas (modelos y piezas). Exportar usa el código si lo hay.
 - La factura guarda copia de empresa, cliente y piezas (jsonb y líneas): no depende de cambios posteriores.
 - Numeración consecutiva por empresa y sin huecos con `_siguiente()` (`contadores`).
 - **Privilegios:** la migración quita todo a `anon`/`authenticated` y concede por columna. Cada migración nueva repite el patrón (Supabase da todo por defecto).
 - Las fases van en orden y **se pregunta al usuario antes de pasar a la siguiente**. Aplicar SQL a producción siempre pide aprobación.
 
 ## Convenciones
-- Calidad por sufijo de la referencia: `-G` genuina, `-R` reemplazo, `-U` usada (`piezas_antes` la deduce y rechaza contradicciones). Es opcional (0002).
+- Calidad (0005): `-G` genuina, `-R` reemplazo, `-U` usada (obligatorio, rechaza contradicciones). Sin guion: termina en G = genuina; todo lo demás = reemplazo, salvo que se elija otra a mano. `calidadSugerida()` en `formato.js` repite la regla.
 - Referencia única por empresa, exacta (`piezas_referencia_unica`): "60261-SWA-A00G" y "60261SWA-A00G" son distintas; el buscador trae las dos.
 - Modelo combinado = fila de `modelos` con `incluye` (ids de modelos sencillos). `piezas_buscar` lo expande.
 - Año: `anio_desde`–`anio_hasta`; sin año = sirve para todos.
@@ -51,6 +54,11 @@ web/src/inventario/exportarInventario.js  leer celdas (exceljs) y exportar con e
 web/src/inventario/Importar.jsx        archivo → vista previa con avisos → piezas_importar → resultado
 web/src/Plataforma.jsx                 superusuario: empresas (alta) y campos por empresa
 scripts/probar_importar.mjs            importa un archivo real (celdas en JSON) en un Postgres local y mide tiempos
+supabase/migrations/0003_…sql          importar existencia y precio (admin)
+supabase/migrations/0004_…sql          marcas con código + marca_unir; órdenes de compra (orden_guardar/enviar/descartar, vista_ordenes)
+supabase/migrations/0005_…sql          calidad sin guion; costo y margen en la importación
+supabase/tests/verificar_compras.sql   marcas con código, unir, órdenes de compra (28)
+web/src/compras/Ordenes.jsx · Orden.jsx  lista de órdenes y la orden (buscar artículo, costo, precio, margen calculado, enviar)
 ```
 
 ## Cómo probar

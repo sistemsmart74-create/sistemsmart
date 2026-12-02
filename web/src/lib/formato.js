@@ -14,9 +14,14 @@ export const CALIDADES = [
   { valor: "usada", nombre: "Usada", sufijo: "-U" },
 ];
 export const nombreCalidad = (v) => CALIDADES.find((c) => c.valor === v)?.nombre ?? v;
-/** Igual que la base: el sufijo -G / -R / -U de la referencia decide la calidad. */
+/** Igual que la base: el sufijo -G / -R / -U de la referencia decide la calidad (obligatorio). */
 export const calidadPorSufijo = (ref) =>
   CALIDADES.find((c) => (ref ?? "").trim().toUpperCase().endsWith(c.sufijo))?.valor ?? null;
+/** Sin guion: termina en G = genuina; todo lo demás = reemplazo (se puede cambiar a mano). */
+export const calidadSugerida = (ref) => {
+  const r = (ref ?? "").trim().toUpperCase();
+  return calidadPorSufijo(r) ?? (r.endsWith("G") ? "genuina" : "reemplazo");
+};
 
 export const anios = (desde, hasta) =>
   desde == null ? "Todos" : hasta == null || hasta === desde ? String(desde) : `${desde}–${hasta}`;

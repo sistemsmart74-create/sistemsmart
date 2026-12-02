@@ -57,7 +57,7 @@ export default function Buscador() {
 
   async function exportar() {
     setExportando(true); setError("");
-    try { await exportarInventario({ filtros: filtrosRpc(f), empresa }); }
+    try { await exportarInventario({ filtros: filtrosRpc(f), empresa, conCostos: puede("costos") }); }
     catch (e) { setError(`No se pudo exportar: ${e.message}`); }
     finally { setExportando(false); }
   }

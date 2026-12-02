@@ -45,11 +45,17 @@ Se vende a varios negocios: una sola instalación, cada empresa con sus datos se
 - **Existencia, retenido y disponible:** nadie los escribe a mano; solo cambian por movimientos
   (kardex). Con 5 en inventario, un conduce de 2 deja 3 disponibles al instante.
 
-## Entradas de mercancía
-- Quien tiene `entradas` registra proveedor, documento y cantidades → suma al inventario.
-- Quien tiene `costos` pone costo y margen → el sistema calcula el costo promedio y el precio
-  sugerido (puede fijar otro). Si el admin registra la entrada con costos, queda costeada de una vez.
+## Compras (órdenes de compra) ✅
+- Módulo aparte. Se registra el proveedor (o se crea ahí mismo), la factura del proveedor y cada
+  artículo con **cuánto costó** y **en cuánto se va a vender**; el sistema calcula el margen.
+- Queda en **borrador** (no toca el inventario). **"Enviar al inventario"** suma la existencia,
+  guarda el costo promedio y pone el precio de venta. Una orden enviada ya no se edita.
+- Almacén (sin permiso de costos) puede armar el borrador con cantidades; quien tiene costos lo completa y lo envía.
 - Una pieza sin precio no se puede vender.
+
+## Marcas
+- Código (TY) **o** nombre (TOYOTA): es una sola marca. Si ya existen las dos, se unen
+  (Marcas y modelos → «Unir … con…»). El buscador y la importación aceptan cualquiera.
 
 ## Conduces
 - Estados: **Retenido** → **Preparado** (ya se buscó) → **Facturado**; o **Anulado** (libera las piezas).
@@ -103,12 +109,11 @@ editar_ubicacion · **Consulta** = ninguno (solo mira).
 - Marcas en código (TY, HD, NS, HY, FD, IZ, CV, MZ, MB…): se guardan tal cual; se pueden renombrar.
 - 8 referencias repetidas exactas y 49 grupos casi iguales (`60261-SWA-A00G` / `60261SWA-A00G`).
 - 21 años mal escritos ("2020-202", "1998-1997"…): se importan sin año.
-- 1,290 referencias terminan en G/R/U **sin guion** (`04630-SDA-A90G`): hoy quedan sin calidad.
+- 1,290 referencias terminan en G/R/U **sin guion**. Regla confirmada: termina en G = genuina; lo demás sin guion = reemplazo.
 - 77 modelos combinados (HILUX/FORTUNER, TAHOE/AVALANCHE/SUBURBAN…) se crean solos.
 
 ## Pendientes por confirmar
-- ¿Las referencias que terminan en G/R/U sin guion también indican la calidad?
-- Existencia inicial al arrancar: ¿se carga desde el Excel (columna Exist.) como "carga inicial" una sola vez?
+- (Confirmado) Al arrancar, la empresa carga el Excel con cantidades y precio; puede traer Costo y Margen.
 - Nombre del sistema y dominio.
 - ¿Una pieza sin año (universal) debe salir al buscar cualquier año? Hoy sí.
 - Precio con o sin ITBIS (hoy el precio es final, sin desglose).

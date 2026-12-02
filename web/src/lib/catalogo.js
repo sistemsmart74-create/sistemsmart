@@ -7,7 +7,7 @@ const oyentes = new Set();
 
 async function cargar() {
   const [marcas, modelos, usuarios] = await Promise.all([
-    q(db.from("marcas").select("id, nombre").order("nombre")),
+    q(db.from("marcas").select("id, nombre, codigo").order("nombre")),
     q(db.from("modelos").select("id, marca_id, nombre, incluye").order("nombre")),
     q(db.from("usuarios").select("user_id, nombre")),
   ]);

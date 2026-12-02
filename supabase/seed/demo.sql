@@ -27,7 +27,7 @@ insert into usuarios (user_id, empresa_id, nombre, usuario, es_admin, permisos) 
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', false);
 set role authenticated;
 
-insert into marcas (nombre) values ('Toyota'), ('Honda'), ('Nissan'), ('Hyundai'), ('Kia'), ('Mitsubishi');
+insert into marcas (nombre, codigo) values ('Toyota', 'TY'), ('Honda', 'HD'), ('Nissan', 'NS'), ('Hyundai', 'HY'), ('Kia', null), ('Mitsubishi', 'MB');
 insert into modelos (marca_id, nombre)
 select m.id, x.modelo from (values
   ('Toyota', 'Hilux'), ('Toyota', 'Fortuner'), ('Toyota', 'Corolla'), ('Toyota', 'RAV4'), ('Toyota', 'Land Cruiser Prado'),
@@ -36,12 +36,12 @@ select m.id, x.modelo from (values
   ('Hyundai', 'Tucson'), ('Hyundai', 'Elantra'), ('Hyundai', 'Santa Fe'),
   ('Kia', 'Sportage'), ('Kia', 'Sorento'), ('Kia', 'Picanto'),
   ('Mitsubishi', 'L200'), ('Mitsubishi', 'Montero Sport')
-) x(marca, modelo) join marcas m on m.nombre = x.marca;
+) x(marca, modelo) join marcas m on m.nombre = upper(x.marca);
 insert into modelos (marca_id, nombre, incluye)
-select (select id from marcas where nombre = 'Toyota'), 'Hilux/Fortuner',
+select (select id from marcas where nombre = 'TOYOTA'), 'Hilux/Fortuner',
        array[(select id from modelos where nombre = 'HILUX'), (select id from modelos where nombre = 'FORTUNER')];
 insert into modelos (marca_id, nombre, incluye)
-select (select id from marcas where nombre = 'Hyundai'), 'Tucson/Sportage',
+select (select id from marcas where nombre = 'HYUNDAI'), 'Tucson/Sportage',
        array[(select id from modelos where nombre = 'TUCSON'), (select id from modelos where nombre = 'SPORTAGE')];
 
 insert into proveedores (nombre, telefono) values ('Importadora del Caribe', '809-111-2222'), ('Distribuidora Oriental', '809-333-4444');

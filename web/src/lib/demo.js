@@ -73,6 +73,7 @@ class Consulta {
   in(c, v) { this.filtros.push([c, "in", v]); return this; }
   order(c, { ascending = true } = {}) { this.orden.push(`${id_(c)} ${ascending ? "asc" : "desc"}`); return this; }
   limit(n) { this.lim = n; return this; }
+  range(desde, hasta) { this.desde = desde; this.lim = hasta - desde + 1; return this; }
   single() { this.uno = "single"; return this; }
   maybeSingle() { this.uno = "maybe"; return this; }
 
@@ -87,7 +88,7 @@ class Consulta {
     const ret = this.devolver ? " returning *" : "";
     if (this.accion === "select") {
       const cols = this.cols === "*" ? "*" : this.cols.split(",").map((c) => id_(c.trim())).join(", ");
-      return [`select ${cols} from ${id_(this.tabla)}${where()}${this.orden.length ? " order by " + this.orden.join(", ") : ""}${this.lim ? ` limit ${Number(this.lim)}` : ""}`, p];
+      return [`select ${cols} from ${id_(this.tabla)}${where()}${this.orden.length ? " order by " + this.orden.join(", ") : ""}${this.lim ? ` limit ${Number(this.lim)}` : ""}${this.desde ? ` offset ${Number(this.desde)}` : ""}`, p];
     }
     if (this.accion === "insert") {
       const k = Object.keys(this.fila);
@@ -140,4 +141,5 @@ export const cliente = {
   },
   preparar: base,
 };
+
 

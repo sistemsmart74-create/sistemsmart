@@ -6,7 +6,7 @@ import { anios } from "../lib/formato";
 import { Error, Ventana } from "../lib/ui";
 import Icono from "../lib/Icono";
 import { leerInventario } from "./excelInventario";
-import { celdasDeExcel } from "./exportarInventario";
+import { celdasDeExcel, descargarPlantilla } from "./exportarInventario";
 
 // Importar el catálogo desde Excel: elegir archivo → vista previa con avisos → importar (todo o nada).
 export default function Importar({ onCerrar, onListo }) {
@@ -51,7 +51,9 @@ export default function Importar({ onCerrar, onListo }) {
           <p className="text-sm text-zinc-700">
             Use el mismo formato del inventario exportado: <b>Referencia · Alterno · Nombre · Marca · Modelo · Año · Ubic.</b>
             {" "}Si la referencia ya existe se actualizan sus datos; una celda vacía no borra lo que había.
-            Si trae <b>Exist.</b> y <b>Precio 1</b>, el administrador puede cargarlos también.
+            Si trae <b>Exist.</b>, <b>Precio 1</b>, <b>Costo</b> o <b>Margen</b>, el administrador puede cargarlos también
+            (con precio y costo, el margen se calcula solo; con costo y margen, el precio).{" "}
+            <button type="button" className="font-medium underline underline-offset-2" onClick={() => descargarPlantilla()}>Descargar plantilla</button>
           </p>
           <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed border-zinc-300 px-6 py-10 text-center hover:border-zinc-400 hover:bg-zinc-50">
             <Icono nombre="lista" className="size-7 text-zinc-400" />
@@ -73,11 +75,12 @@ export default function Importar({ onCerrar, onListo }) {
               <input type="checkbox" className="mt-0.5 size-4 accent-zinc-900" checked={perfil.es_admin && cargarCantidades}
                      onChange={(e) => setCargarCantidades(e.target.checked)} disabled={!perfil.es_admin} />
               <span>
-                <b>Cargar también la existencia y el precio del archivo</b>
+                <b>Cargar también existencia, precio{lectura.resumen.traeCosto ? ", costo y margen" : ""} del archivo</b>
                 <span className="block text-suave">
                   {lectura.resumen.existencia.toLocaleString("es-DO")} unidades en {lectura.resumen.conExistencia.toLocaleString("es-DO")} artículos
-                  {" · "}{lectura.resumen.conPrecio.toLocaleString("es-DO")} con precio. La cantidad queda en los movimientos como «Carga inicial»;
-                  el costo y el margen se ponen después. {!perfil.es_admin && "Solo el administrador puede hacerlo."}
+                  {" · "}{lectura.resumen.conPrecio.toLocaleString("es-DO")} con precio
+                  {lectura.resumen.traeCosto ? ` · ${lectura.resumen.conCosto.toLocaleString("es-DO")} con costo` : ". El archivo no trae costo: el margen se pone después en la ficha o con una orden de compra"}.
+                  {" "}La cantidad queda en los movimientos como «Carga inicial». {!perfil.es_admin && "Solo el administrador puede hacerlo."}
                 </span>
               </span>
             </label>
@@ -120,7 +123,7 @@ export default function Importar({ onCerrar, onListo }) {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[["Nuevas", resultado.nuevas], ["Actualizadas", resultado.actualizadas], ["Sin cambios", resultado.sin_cambios],
               ["Marcas y modelos nuevos", resultado.marcas_nuevas + resultado.modelos_nuevos],
-              ...(resultado.cargar ? [["Existencias cargadas", resultado.existencias], ["Precios cargados", resultado.precios]] : [])].map(([t, n]) => (
+              ...(resultado.cargar ? [["Existencias cargadas", resultado.existencias], ["Precios cargados", resultado.precios], ["Costos y márgenes", resultado.costos ?? 0]] : [])].map(([t, n]) => (
               <div key={t} className="rounded-md bg-zinc-50 px-4 py-3">
                 <div className="text-2xl font-semibold tabular-nums">{Number(n).toLocaleString("es-DO")}</div>
                 <div className="text-xs text-suave">{t}</div>
