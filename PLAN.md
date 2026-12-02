@@ -1,0 +1,95 @@
+# Plan · Sistema de inventario, conduces y facturas para negocios de repuestos
+
+Nombre del proyecto: **provisional** (`inventario-repuestos`), pendiente de elegir.
+Se vende a varios negocios: una sola instalación, cada empresa con sus datos separados.
+
+## Decisiones confirmadas (1-dic-2026)
+- **Varias empresas:** cada fila lleva `empresa_id` y RLS separa los datos. Quien vende el sistema
+  (plataforma) crea empresas pero **no ve** sus datos.
+- **Sin comprobante fiscal (sin NCF).** La factura es constancia de entrega.
+- **Usuarios:** un admin por empresa, que crea los demás y les da **permisos uno por uno**
+  (módulo de permisos). "Ventas", "Almacén" y "Consulta" son solo plantillas.
+- **Costo, margen y descuento** los decide el admin (o quien tenga el permiso); el sistema hace las cuentas.
+  - Margen sobre el costo por defecto: costo 1,000 + 30 % = 1,300. Se puede cambiar por empresa a
+    margen sobre el precio (1,000 ÷ 0.70 = 1,428.57).
+  - Costo promedio ponderado al entrar mercancía con otro costo.
+- **Precio general** por pieza; cada cliente puede tener su **descuento** (%).
+- **Inventario:** primero se crea la estructura, luego se importa el Excel del cliente.
+- **Colores:** tonos rojos y grises. El logo se carga más adelante.
+
+## Inventario
+- **Buscador con una barra por dato**, combinables: Nombre · Marca · Modelo · Año ·
+  Referencia o código alterno · Calidad, y casillas **Con existencia** / **Sin existencia**.
+  - Ignora mayúsculas, acentos, espacios y guiones ("52119 0k010 r" = "52119-0K010-R").
+  - **Año por rango:** una pieza 2016–2020 responde a 2017.
+  - **Calidad por sufijo** de la referencia: **-G** genuina, **-R** reemplazo, **-U** usada.
+    El mismo bumper Hilux 2016 puede estar en varias calidades (una pieza por cada una);
+    buscar la referencia sin sufijo las trae todas.
+  - **Modelos combinados:** solo si el admin registra la pieza así. El menú de modelo ofrece
+    "HILUX" y "HILUX/FORTUNER"; la combinada aparece al buscar Hilux y al buscar Fortuner,
+    junto con las piezas registradas solo para Hilux con otras referencias.
+- **Resultado (por fuera):** referencia (se toca para abrir la ficha), descripción, marca, modelo,
+  años, calidad, **ubicación**, disponible y precio.
+- **Ficha (por dentro):** foto, datos, existencia / retenido / disponible, **en qué conduce está
+  retenida** (cliente y fecha), **historial de ventas** (cliente, fecha y factura), kardex e
+  historial de cambios. Editar según permisos: datos, ubicación y precio son permisos distintos.
+  Costo y margen solo con el permiso `costos`.
+- **Existencia, retenido y disponible:** nadie los escribe a mano; solo cambian por movimientos
+  (kardex). Con 5 en inventario, un conduce de 2 deja 3 disponibles al instante.
+
+## Entradas de mercancía
+- Quien tiene `entradas` registra proveedor, documento y cantidades → suma al inventario.
+- Quien tiene `costos` pone costo y margen → el sistema calcula el costo promedio y el precio
+  sugerido (puede fijar otro). Si el admin registra la entrada con costos, queda costeada de una vez.
+- Una pieza sin precio no se puede vender.
+
+## Conduces
+- Estados: **Retenido** → **Preparado** (ya se buscó) → **Facturado**; o **Anulado** (libera las piezas).
+- Cliente de la cartera (o uno nuevo, con código consecutivo), piezas del inventario, solo hasta lo
+  disponible. Al crear: retiene al momento.
+- Imprimir **orden de búsqueda** ordenada por ubicación.
+
+## Factura (constancia de entrega)
+- Logo y datos de la empresa, datos del cliente, **número de factura consecutivo y automático**,
+  **número de conduce**, **quién lo registró** y quién facturó, piezas (referencia, descripción,
+  calidad, cantidad, precio, importe), subtotal, descuento del cliente, total, texto al pie y
+  **espacio para firma y sello de quien recibe** (nombre, cédula, fecha).
+- Guarda una copia de los datos: si mañana cambia un precio o el cliente, la factura no cambia.
+- PDF: imprimir o enviar por WhatsApp (compartir del teléfono; en la PC, descarga + mensaje).
+- Anular: con el permiso `anular_facturas` y motivo; las piezas vuelven y el número queda usado.
+
+## Permisos (`usuarios.permisos`; el admin los tiene todos)
+| Permiso | Qué permite |
+|---|---|
+| `editar_piezas` | crear piezas y cambiar sus datos (nombre, referencia, marca, modelo, años, foto), marcas y modelos |
+| `editar_ubicacion` | cambiar la ubicación |
+| `editar_precios` | cambiar el precio de venta a mano |
+| `costos` | ver y poner costo y margen |
+| `entradas` | registrar entradas y proveedores |
+| `ajustar_inventario` | ajustes por conteo y anular entradas |
+| `clientes` | crear y editar clientes |
+| `descuentos` | poner o cambiar el descuento de un cliente |
+| `conduces` | crear y anular conduces |
+| `preparar` | marcar un conduce como buscado |
+| `facturar` | facturar conduces |
+| `anular_facturas` | anular facturas |
+
+Plantillas sugeridas: **Ventas** = clientes, conduces, facturar · **Almacén** = entradas, preparar,
+editar_ubicacion · **Consulta** = ninguno (solo mira).
+
+## Fases (una a la vez, con aprobación antes de pasar a la siguiente)
+1. **Base de datos** ✅ (`0001_esquema.sql`, 99 comprobaciones en local).
+2. **Pantallas de inventario:** inicio de sesión, buscador, ficha, alta y edición de piezas,
+   marcas y modelos (rojo y gris). Vista previa local antes de publicar.
+3. **Importar el inventario** del Excel del cliente (vista previa fila por fila, todo o nada).
+4. **Clientes y conduces:** crear, retener, orden de búsqueda, preparar, anular.
+5. **Factura:** PDF, imprimir, WhatsApp.
+6. **Entradas, costos, ajustes y reportes** (más vendidas, sin movimiento, valor del inventario).
+7. **Usuarios y permisos** (Edge Function para crear accesos) y datos de la empresa con logo.
+8. **Publicación:** proyecto de Supabase, dominio, Cloudflare; piloto con el cliente.
+9. **Extras:** etiquetas QR, conteo físico, devoluciones, alertas de retención vencida y stock mínimo.
+
+## Pendientes por confirmar
+- Nombre del sistema y dominio.
+- ¿Una pieza sin año (universal) debe salir al buscar cualquier año? Hoy sí.
+- Precio con o sin ITBIS (hoy el precio es final, sin desglose).

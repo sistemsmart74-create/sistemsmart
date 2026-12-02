@@ -1,0 +1,13 @@
+{
+  "name": "inventario-repuestos",
+  "version": "1.0.0",
+  "description": "Inventario, conduces y facturas para negocios de repuestos (varias empresas)",
+  "scripts": {
+    "probar": "node scripts/probar_local.mjs"
+  },
+  "type": "module",
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1"
+  },
+  "private": true
+}
