@@ -73,6 +73,20 @@ async function bajar(wb, nombre) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+/** Plantilla para importar las líneas de una orden de compra. */
+export async function descargarPlantillaOrden() {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Orden de compra");
+  ws.getCell("A1").value = "Orden de compra";
+  ws.getCell("A1").font = { bold: true, size: 14 };
+  ws.getCell("A2").value = "Referencia y Cantidad son obligatorios. Costo = precio de compra; con el Margen el sistema calcula el precio de venta.";
+  ws.getCell("A2").font = { color: { argb: "FF71717A" } };
+  encabezado(ws, [["Referencia", 22], ["Cantidad", 10], ["Costo", 12], ["Margen %", 10]]);
+  ws.getRow(5).values = ["52119-0K010-R", 4, 4000, 45];
+  await bajar(wb, "Plantilla orden de compra.xlsx");
+}
+
 /** Plantilla vacía para la carga inicial de una empresa (con un ejemplo). */
 export async function descargarPlantilla() {
   const ExcelJS = (await import("exceljs")).default;

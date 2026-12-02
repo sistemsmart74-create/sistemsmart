@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { ir } from "../lib/ruta";
-import { fecha, numeroDoc, pct, rd } from "../lib/formato";
+import { anios, fecha, nombreCalidad, numeroDoc, pct, rd } from "../lib/formato";
 import { Campo, Cargando, MensajeError, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
 import { ESTADOS_ORDEN } from "./Ordenes";
+import { PanelFiltros, filtrosRpc, filtrosVacios, hayFiltros } from "../inventario/filtros";
+import { leerLineasOrden } from "../inventario/excelInventario";
+import { celdasDeExcel, descargarPlantillaOrden } from "../inventario/exportarInventario";
 
 // Orden de compra: proveedor y, por cada pieza, cantidad, COSTO y MARGEN (cada pieza el suyo);
 // el sistema calcula el precio de venta. Se guarda como borrador y "Enviar al inventario" suma la
@@ -19,6 +22,56 @@ export default function Orden({ id }) {
   const [proveedores, setProveedores] = useState([]);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState("");
+  const [avisoImport, setAvisoImport] = useState(null);
+
+  /** Agrega (o actualiza) líneas desde un Excel: busca cada referencia en el inventario. */
+  async function importarExcel(archivo) {
+    setError(""); setAvisoImport(null); setOcupado("importar");
+    try {
+      const r = leerLineasOrden(await celdasDeExcel(await archivo.arrayBuffer()));
+      if (r.errores.length) throw new Error(r.errores.join(" "));
+      const refs = r.lineas.map((l) => l.referencia);
+      const piezas = [];
+      for (let i = 0; i < refs.length; i += 300) {
+        piezas.push(...await q(db.from("piezas").select("id, referencia, nombre, existencia, precio").in("referencia", refs.slice(i, i + 300))));
+      }
+      const porRef = new Map(piezas.map((p) => [p.referencia, p]));
+      const costos = new Map();
+      if (verCostos && piezas.length) {
+        for (let i = 0; i < piezas.length; i += 300) {
+          (await q(db.from("piezas_costos").select("pieza_id, costo, margen").in("pieza_id", piezas.slice(i, i + 300).map((p) => p.id))))
+            .forEach((c) => costos.set(c.pieza_id, c));
+        }
+      }
+      const faltan = r.lineas.filter((l) => !porRef.has(l.referencia));
+      let agregadas = 0, actualizadas = 0;
+      setLineas((actuales) => {
+        const nuevas = [...actuales];
+        for (const l of r.lineas) {
+          const p = porRef.get(l.referencia);
+          if (!p) continue;
+          const c = costos.get(p.id);
+          const datos = {
+            cantidad: String(l.cantidad),
+            ...(verCostos ? {
+              costo: l.costo != null ? String(l.costo) : c?.costo != null ? String(c.costo) : "",
+              margen: l.margen != null ? String(l.margen) : c?.margen != null ? String(c.margen) : "",
+            } : {}),
+          };
+          const i = nuevas.findIndex((x) => x.pieza_id === p.id);
+          if (i >= 0) { nuevas[i] = { ...nuevas[i], ...datos }; actualizadas++; }
+          else {
+            nuevas.push({ pieza_id: p.id, referencia: p.referencia, nombre: p.nombre, existencia: p.existencia,
+                          costo: "", margen: "", precio: p.precio > 0 ? String(p.precio) : "", ...datos });
+            agregadas++;
+          }
+        }
+        return nuevas;
+      });
+      setAvisoImport({ archivo: archivo.name, total: r.lineas.length, faltan, malas: r.malas });
+    } catch (e) { setError(e.message); }
+    finally { setOcupado(""); }
+  }
 
   const cargarProveedores = () => q(db.from("proveedores").select("id, nombre").eq("activo", true).order("nombre")).then(setProveedores);
 
@@ -79,7 +132,7 @@ export default function Orden({ id }) {
   const poner = (i, k, v) => setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   function agregar(p, actual) {
     if (lineas.some((l) => l.pieza_id === p.id)) return setError(`${p.referencia} ya está en la orden.`);
-    setError("");
+    setError(""); setAvisoImport(null);
     setLineas((ls) => [...ls, { pieza_id: p.id, referencia: p.referencia, nombre: p.nombre, existencia: p.existencia, cantidad: "1",
       costo: actual?.costo != null ? String(actual.costo) : "", margen: actual?.margen != null ? String(actual.margen) : "",
       precio: p.precio > 0 ? String(p.precio) : "" }]);
@@ -143,7 +196,25 @@ export default function Orden({ id }) {
       </section>
 
       <section className="tarjeta overflow-hidden">
-        {editable && <BuscarPieza onElegir={agregar} verCostos={verCostos} articulo={articulo} />}
+        {editable && (
+          <AgregarArticulos onElegir={agregar} verCostos={verCostos} enOrden={new Set(lineas.map((l) => l.pieza_id))}
+            abiertoInicial={!id} onImportar={importarExcel} importando={ocupado === "importar"} />
+        )}
+        {avisoImport && (
+          <div className="border-b border-borde bg-zinc-50 px-4 py-3 text-sm">
+            <b>{avisoImport.archivo}:</b> {avisoImport.total - avisoImport.faltan.length} de {avisoImport.total} artículos quedaron en la orden.
+            {" "}Revise cantidades, costos y márgenes y guarde el borrador.
+            {avisoImport.faltan.length > 0 && (
+              <div className="mt-2 text-aviso">
+                {avisoImport.faltan.length} referencias no están en el inventario (agréguelas primero en Inventario):{" "}
+                <span className="font-mono text-xs">{avisoImport.faltan.slice(0, 30).map((l) => l.referencia).join(" · ")}{avisoImport.faltan.length > 30 ? " …" : ""}</span>
+              </div>
+            )}
+            {avisoImport.malas?.length > 0 && (
+              <div className="mt-2 text-aviso">{avisoImport.malas.length} filas con cantidad no válida no se tomaron: <span className="text-xs">{avisoImport.malas.slice(0, 10).join(" · ")}</span></div>
+            )}
+          </div>
+        )}
         {lineas.length === 0 ? <Vacio icono="caja" titulo="Sin artículos">Busque arriba por referencia o nombre y agréguelos.</Vacio> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -220,51 +291,83 @@ function Numero({ v, on, editable, ancho = "w-28" }) {
   return <input className={`campo ${ancho} text-right tabular-nums`} value={v} onChange={(e) => on(e.target.value)} inputMode="decimal" />;
 }
 
-/** Buscar por referencia o nombre y agregar a la orden. */
-function BuscarPieza({ onElegir, verCostos, articulo }) {
-  const [t, setT] = useState("");
+/** Agregar artículos: mismas barras de búsqueda que el inventario, o desde un Excel. */
+function AgregarArticulos({ onElegir, verCostos, enOrden, abiertoInicial, onImportar, importando }) {
+  const { articulo, campo } = useSesion();
+  const [abierto, setAbierto] = useState(abiertoInicial);
+  const [f, setF] = useState(filtrosVacios);
   const [res, setRes] = useState([]);
   const turno = useRef(0);
+
   useEffect(() => {
-    if (t.trim().length < 2) return setRes([]);
+    if (!abierto || !hayFiltros(f)) return setRes([]);
     const h = setTimeout(async () => {
       const mio = ++turno.current;
-      const [porRef, porNombre] = await Promise.all([
-        q(db.rpc("piezas_buscar", { p_referencia: t, p_limite: 8 })),
-        q(db.rpc("piezas_buscar", { p_nombre: t, p_limite: 8 })),
-      ]);
-      if (mio !== turno.current) return;
-      const vistos = new Set();
-      setRes([...porRef, ...porNombre].filter((p) => !vistos.has(p.id) && vistos.add(p.id)).slice(0, 10));
-    }, 200);
+      const filas = await q(db.rpc("piezas_buscar", { ...filtrosRpc(f), p_limite: 40 }));
+      if (mio === turno.current) setRes(filas);
+    }, 220);
     return () => clearTimeout(h);
-  }, [t]);
+  }, [f, abierto]);
 
   async function elegir(p) {
     // Se proponen el costo y el margen que la pieza tiene hoy (se pueden cambiar).
     const actual = verCostos ? await q(db.from("piezas_costos").select("costo, margen").eq("pieza_id", p.id).maybeSingle()) : null;
     onElegir(p, actual);
-    setT(""); setRes([]);
   }
+  const ver = (k) => campo(k).activo;
 
   return (
-    <div className="relative border-b border-borde p-3">
-      <div className="relative">
-        <Icono nombre="buscar" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
-        <input className="campo pl-9" value={t} onChange={(e) => setT(e.target.value)} placeholder={`Agregar ${articulo.singular.toLowerCase()}: escriba la referencia o el nombre`} />
+    <div className="border-b border-borde">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+        <button className="btn-secundario" onClick={() => setAbierto(!abierto)}>
+          <Icono nombre={abierto ? "cerrar" : "buscar"} />{abierto ? "Cerrar búsqueda" : `Buscar ${articulo.plural.toLowerCase()}`}
+        </button>
+        <label className={`btn-secundario cursor-pointer ${importando ? "pointer-events-none opacity-50" : ""}`}>
+          <Icono nombre="subir" />{importando ? "Leyendo…" : "Importar Excel"}
+          <input type="file" accept=".xlsx" className="sr-only" disabled={importando}
+            onChange={(e) => { const a = e.target.files?.[0]; e.target.value = ""; if (a) onImportar(a); }} />
+        </label>
+        <button className="text-sm font-medium underline underline-offset-2" onClick={() => descargarPlantillaOrden()}>Plantilla</button>
+        <span className="text-xs text-suave">Excel: Referencia · Cantidad · Costo · Margen %</span>
       </div>
-      {res.length > 0 && (
-        <ul className="absolute inset-x-3 top-full z-10 mt-1 max-h-80 overflow-y-auto rounded-md border border-borde bg-superficie shadow-lg">
-          {res.map((p) => (
-            <li key={p.id}>
-              <button className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-zinc-50" onClick={() => elegir(p)}>
-                <span className="w-40 shrink-0 font-mono font-medium">{p.referencia}</span>
-                <span className="flex-1 truncate">{p.nombre} <span className="text-suave">{[p.marca, p.modelo].filter(Boolean).join(" · ")}</span></span>
-                <span className="text-xs text-suave">hay {p.existencia}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      {abierto && (
+        <div className="space-y-3 px-4 pb-4">
+          <PanelFiltros f={f} setF={setF} autoFocus />
+          {hayFiltros(f) && (
+            res.length === 0 ? <p className="py-3 text-sm text-suave">No hay {articulo.plural.toLowerCase()} con esos filtros.</p> : (
+              <div className="max-h-96 overflow-auto rounded-md border border-borde">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 bg-zinc-50">
+                    <tr className="text-left">
+                      {["Referencia", "Descripción", ver("marca") || ver("modelo") ? "Marca / modelo" : null, ver("anio") ? campo("anio").nombre : null,
+                        ver("calidad") ? campo("calidad").nombre : null, ver("ubicacion") ? campo("ubicacion").nombre : null].filter(Boolean)
+                        .map((t) => <th key={t} className="rotulo px-3 py-2">{t}</th>)}
+                      <th className="rotulo px-3 py-2 text-right">Hay</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {res.map((p) => (
+                      <tr key={p.id} className="border-t border-borde hover:bg-zinc-50">
+                        <td className="px-3 py-1.5 font-mono font-medium">{p.referencia}</td>
+                        <td className="px-3 py-1.5">{p.nombre}</td>
+                        {(ver("marca") || ver("modelo")) && <td className="px-3 py-1.5">{[p.marca, p.modelo].filter(Boolean).join(" · ") || "—"}</td>}
+                        {ver("anio") && <td className="px-3 py-1.5 tabular-nums">{anios(p.anio_desde, p.anio_hasta)}</td>}
+                        {ver("calidad") && <td className="px-3 py-1.5">{p.calidad ? nombreCalidad(p.calidad) : "—"}</td>}
+                        {ver("ubicacion") && <td className="px-3 py-1.5">{p.ubicacion ?? "—"}</td>}
+                        <td className="px-3 py-1.5 text-right tabular-nums">{p.existencia}</td>
+                        <td className="px-3 py-1.5 text-right">
+                          {enOrden.has(p.id) ? <span className="text-xs text-suave">En la orden</span>
+                            : <button className="btn-secundario px-2.5 py-1" onClick={() => elegir(p)}><Icono nombre="mas" />Agregar</button>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          )}
+        </div>
       )}
     </div>
   );

@@ -1,18 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { Enlace, ir, useRuta } from "../lib/ruta";
-import { useCatalogo } from "../lib/catalogo";
-import { CALIDADES, anios, nombreCalidad, rd } from "../lib/formato";
+import { anios, nombreCalidad, rd } from "../lib/formato";
 import { Cargando, Disponible, MensajeError, Insignia, Titulo, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
 import FormPieza from "./FormPieza";
 import Importar from "./Importar";
 import { exportarInventario } from "./exportarInventario";
+import { CAMPOS_FILTRO as CAMPOS, PanelFiltros, filtrosRpc } from "./filtros";
 
 // Una barra por dato; las que se llenan se combinan. Los filtros quedan en la dirección
 // (?nombre=…&anio=…), así "Atrás" desde la ficha vuelve a la misma búsqueda.
-const CAMPOS = ["nombre", "marca", "modelo", "anio", "referencia", "calidad"];
 
 function leerFiltros(params) {
   const f = Object.fromEntries(CAMPOS.map((c) => [c, params.get(c) ?? ""]));
@@ -24,7 +23,6 @@ function leerFiltros(params) {
 export default function Buscador() {
   const { puede, campo, articulo, empresa } = useSesion();
   const { params } = useRuta();
-  const catalogo = useCatalogo();
   const [f, setF] = useState(() => leerFiltros(params));
   const [res, setRes] = useState(null);
   const [error, setError] = useState("");
@@ -62,17 +60,6 @@ export default function Buscador() {
     finally { setExportando(false); }
   }
 
-  const cambiar = (k) => (e) => setF((v) => ({ ...v, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
-  const hayFiltros = CAMPOS.some((c) => f[c]) || !f.con || !f.sin;
-  const limpiar = () => setF({ ...Object.fromEntries(CAMPOS.map((c) => [c, ""])), con: true, sin: true });
-
-  // Sugerencias: modelos de la marca escrita (si hay), o todos.
-  const modelosSugeridos = useMemo(() => {
-    if (!catalogo) return [];
-    const m = catalogo.marcas.find((x) => x.nombre.toLowerCase() === f.marca.trim().toLowerCase());
-    return catalogo.modelos.filter((x) => !m || x.marca_id === m.id);
-  }, [catalogo, f.marca]);
-
   return (
     <>
       <Titulo antetitulo="Inventario" acciones={<>
@@ -86,36 +73,7 @@ export default function Buscador() {
       </Titulo>
 
       <section className="tarjeta mb-4 p-4" aria-label="Filtros">
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-          <Filtro etiqueta="Nombre" className="col-span-2 md:col-span-1 lg:col-span-2">
-            <input className="campo" value={f.nombre} onChange={cambiar("nombre")} placeholder="Ej.: bumper delantero" autoFocus />
-          </Filtro>
-          {campo("marca").activo && <Filtro etiqueta={campo("marca").nombre}>
-            <input className="campo" value={f.marca} onChange={cambiar("marca")} placeholder="Ej.: Toyota" list="lista-marcas" />
-          </Filtro>}
-          {campo("modelo").activo && <Filtro etiqueta={campo("modelo").nombre}>
-            <input className="campo" value={f.modelo} onChange={cambiar("modelo")} placeholder="Ej.: Hilux" list="lista-modelos" />
-          </Filtro>}
-          {campo("anio").activo && <Filtro etiqueta={campo("anio").nombre}>
-            <input className="campo" value={f.anio} onChange={cambiar("anio")} placeholder="Ej.: 2017" inputMode="numeric" maxLength={4} />
-          </Filtro>}
-          {campo("calidad").activo && <Filtro etiqueta={campo("calidad").nombre}>
-            <select className="campo" value={f.calidad} onChange={cambiar("calidad")}>
-              <option value="">Todas</option>
-              {CALIDADES.map((c) => <option key={c.valor} value={c.valor}>{c.nombre} ({c.sufijo})</option>)}
-            </select>
-          </Filtro>}
-          <Filtro etiqueta={campo("codigo_alterno").activo ? `Referencia o ${campo("codigo_alterno").nombre.toLowerCase()}` : "Referencia"} className="col-span-2 lg:col-span-2">
-            <input className="campo font-mono" value={f.referencia} onChange={cambiar("referencia")} placeholder="Ej.: 52119-0K010" />
-          </Filtro>
-          <div className="col-span-2 flex flex-wrap items-end gap-x-5 gap-y-2 md:col-span-3 lg:col-span-4">
-            <Casilla checked={f.con} onChange={cambiar("con")}>Con existencia</Casilla>
-            <Casilla checked={f.sin} onChange={cambiar("sin")}>Sin existencia</Casilla>
-            {hayFiltros && <button className="btn-fantasma ml-auto" onClick={limpiar}>Limpiar filtros</button>}
-          </div>
-        </div>
-        <datalist id="lista-marcas">{catalogo?.marcas.map((m) => <option key={m.id} value={m.nombre} />)}</datalist>
-        <datalist id="lista-modelos">{modelosSugeridos.map((m) => <option key={m.id} value={m.nombre} />)}</datalist>
+        <PanelFiltros f={f} setF={setF} autoFocus />
       </section>
 
       <MensajeError>{error}</MensajeError>
@@ -124,34 +82,6 @@ export default function Buscador() {
       {nueva && <FormPieza onCerrar={() => setNueva(false)} onGuardado={(id) => ir(`/inventario/pieza/${id}`)} />}
       {importar && <Importar onCerrar={() => setImportar(false)} onListo={() => setRecarga((n) => n + 1)} />}
     </>
-  );
-}
-
-/** Filtros de pantalla → parámetros de piezas_buscar. */
-function filtrosRpc(f) {
-  const anio = /^\d{4}$/.test(f.anio.trim()) ? Number(f.anio.trim()) : null;
-  return {
-    p_nombre: f.nombre || null, p_marca: f.marca || null, p_modelo: f.modelo || null,
-    p_anio: anio, p_referencia: f.referencia || null, p_calidad: f.calidad || null,
-    p_con_existencia: f.con, p_sin_existencia: f.sin,
-  };
-}
-
-function Filtro({ etiqueta, className = "", children }) {
-  return (
-    <label className={`block ${className}`}>
-      <span className="mb-1 block text-xs font-medium text-suave">{etiqueta}</span>
-      {children}
-    </label>
-  );
-}
-
-function Casilla({ children, ...resto }) {
-  return (
-    <label className="inline-flex cursor-pointer select-none items-center gap-2 text-sm">
-      <input type="checkbox" className="size-4 accent-zinc-900" {...resto} />
-      {children}
-    </label>
   );
 }
 

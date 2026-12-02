@@ -59,7 +59,8 @@ supabase/migrations/0004_…sql          marcas con código + marca_unir; órden
 supabase/migrations/0005_…sql          calidad sin guion; costo y margen en la importación
 supabase/migrations/0006_…sql          margen por pieza en la orden de compra (_precio_de); la pieza queda con el costo de la última compra
 supabase/tests/verificar_compras.sql   marcas con código, unir, órdenes de compra (28)
-web/src/compras/Ordenes.jsx · Orden.jsx  lista de órdenes y la orden (buscar artículo, costo, precio, margen calculado, enviar)
+web/src/compras/Ordenes.jsx · Orden.jsx  lista de órdenes y la orden (mismas barras de búsqueda que el inventario, Importar Excel: Referencia · Cantidad · Costo · Margen %, costo + margen → precio, enviar)
+web/src/inventario/filtros.jsx         PanelFiltros + filtrosRpc: la búsqueda por barras ÚNICA; todo buscador de artículos nuevo debe usarla
 ```
 
 ## Cómo probar

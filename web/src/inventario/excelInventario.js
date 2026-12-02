@@ -146,3 +146,48 @@ export function leerInventario(matriz) {
   };
   return { filas, avisos, errores: [], columnas: Object.keys(col), traeCantidades, resumen };
 }
+
+/**
+ * Líneas de una orden de compra desde Excel: Referencia + Cantidad (o Exist.) + Costo (o Precio,
+ * que se toma como precio de compra) + Margen. Referencias repetidas se suman.
+ */
+export function leerLineasOrden(matriz) {
+  const iEnc = matriz.slice(0, 30).findIndex((f) => (f ?? []).some((c) => norm(c) === "REFERENCIA"));
+  if (iEnc < 0) return { errores: ["No se encontró la fila de encabezados (una celda que diga «Referencia»)."], lineas: [] };
+  const col = {};
+  (matriz[iEnc] ?? []).forEach((c, j) => {
+    const h = norm(c);
+    const k = h === "REFERENCIA" || h === "REF" ? "referencia"
+      : h === "CANTIDAD" || h === "CANT" || h.startsWith("EXIST") ? "cantidad"
+      : h.startsWith("COSTO") ? "costo"
+      : h.startsWith("PRECIO") ? "precio"
+      : h.startsWith("MARGEN") ? "margen" : null;
+    if (k && !(k in col)) col[k] = j;
+  });
+  if (!("cantidad" in col)) return { errores: ["Falta la columna «Cantidad»."], lineas: [] };
+  const num = (v) => {
+    if (v == null || v === "") return null;
+    const n = typeof v === "number" ? v : Number(String(v).replace(/[^\d.-]/g, ""));
+    return Number.isFinite(n) ? n : null;
+  };
+  const porRef = new Map();
+  const malas = [];
+  for (let i = iEnc + 1; i < matriz.length; i++) {
+    const f = matriz[i] ?? [];
+    const referencia = texto(f[col.referencia]).toUpperCase();
+    if (!referencia) continue;
+    const cantidad = num(f[col.cantidad]);
+    if (!(cantidad > 0) || !Number.isInteger(cantidad)) { malas.push(`Fila ${i + 1}: ${referencia} → cantidad «${texto(f[col.cantidad])}»`); continue; }
+    const costo = num("costo" in col ? f[col.costo] : f[col.precio]);
+    let margen = num(f[col.margen]);
+    if (margen != null && margen > 0 && margen < 1 && typeof f[col.margen] === "number") margen *= 100;
+    const previa = porRef.get(referencia);
+    porRef.set(referencia, {
+      fila: previa?.fila ?? i + 1, referencia,
+      cantidad: (previa?.cantidad ?? 0) + cantidad,
+      costo: costo != null && costo >= 0 ? costo : previa?.costo ?? null,
+      margen: margen != null && margen >= 0 ? Math.round(margen * 100) / 100 : previa?.margen ?? null,
+    });
+  }
+  return { lineas: [...porRef.values()], malas, errores: [], traeCosto: "costo" in col || "precio" in col, traeMargen: "margen" in col };
+}
