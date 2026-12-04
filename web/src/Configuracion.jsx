@@ -3,14 +3,9 @@ import { db, q } from "./lib/conexion";
 import { useSesion } from "./lib/sesion";
 import { Campo, MensajeError, Titulo, Vacio } from "./lib/ui";
 import DocumentoConduce, { OPCIONES_PLANTILLA, PLANTILLA_BASE, plantillaDe } from "./conduces/DocumentoConduce";
-import { Enlace, useRuta } from "./lib/ruta";
+import { useRuta } from "./lib/ruta";
 import Usuarios from "./usuarios/Usuarios";
-
-const PESTANAS = [
-  ["/configuracion", "Empresa"],
-  ["/configuracion/conduce", "Plantilla del conduce"],
-  ["/configuracion/usuarios", "Usuarios y permisos"],
-];
+import { Etiqueta, OPCIONES_ETIQUETA, PLANTILLA_ETIQUETA_BASE, TAMANOS } from "./inventario/Etiqueta";
 
 // Configuración de la empresa (solo su administrador): datos que salen en la factura y en el
 // conduce, y la PLANTILLA del conduce (qué columnas y datos se imprimen).
@@ -20,14 +15,9 @@ export default function Configuracion() {
   if (!perfil?.es_admin) return <Vacio titulo="Solo el administrador cambia la configuración" />;
   return (
     <>
-      <Titulo antetitulo="Administración">Configuración</Titulo>
-      <nav className="mb-5 flex gap-1 border-b border-borde text-sm">
-        {PESTANAS.map(([a, t]) => (
-          <Enlace key={a} a={a} aria-current={camino === a ? "page" : undefined}
-            className={`-mb-px border-b-2 px-3 py-2 ${camino === a ? "border-zinc-900 font-medium text-tinta" : "border-transparent text-suave hover:text-tinta"}`}>{t}</Enlace>
-        ))}
-      </nav>
+      <Titulo antetitulo="Configuración">{camino === "/configuracion/conduce" ? "Plantilla del conduce" : camino === "/configuracion/etiqueta" ? "Plantilla de la etiqueta" : camino === "/configuracion/usuarios" ? "Usuarios y permisos" : "Datos de la empresa"}</Titulo>
       {camino === "/configuracion/conduce" ? <PlantillaConduce key={`p${empresa.id}`} empresa={empresa} />
+        : camino === "/configuracion/etiqueta" ? <PlantillaEtiqueta key={`e${empresa.id}`} empresa={empresa} />
         : camino === "/configuracion/usuarios" ? <Usuarios />
         : <DatosEmpresa key={`d${empresa.id}`} empresa={empresa} />}
     </>
@@ -37,7 +27,7 @@ export default function Configuracion() {
 function DatosEmpresa({ empresa }) {
   const { refrescar } = useSesion();
   const campos = ["nombre", "rnc", "telefono", "whatsapp", "correo", "direccion", "pie_factura"];
-  const [f, setF] = useState(() => ({ ...Object.fromEntries(campos.map((k) => [k, empresa[k] ?? ""])), margen_modo: empresa.margen_modo }));
+  const [f, setF] = useState(() => ({ ...Object.fromEntries(campos.map((k) => [k, empresa[k] ?? ""])), margen_modo: empresa.margen_modo, dias_retencion: String(empresa.dias_retencion ?? 3) }));
   const [estado, setEstado] = useState("");
   const [error, setError] = useState("");
   const cambiar = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setEstado(""); };
@@ -45,8 +35,10 @@ function DatosEmpresa({ empresa }) {
   async function guardar(e) {
     e.preventDefault(); setError("");
     if (!f.nombre.trim()) return setError("El nombre de la empresa es obligatorio.");
+    const dias = Number(f.dias_retencion);
+    if (!(Number.isInteger(dias) && dias >= 1 && dias <= 60)) return setError("Los días de retención van de 1 a 60.");
     try {
-      await q(db.from("empresas").update({ ...Object.fromEntries(campos.map((k) => [k, f[k].trim() || null])), nombre: f.nombre.trim(), margen_modo: f.margen_modo }).eq("id", empresa.id));
+      await q(db.from("empresas").update({ ...Object.fromEntries(campos.map((k) => [k, f[k].trim() || null])), nombre: f.nombre.trim(), margen_modo: f.margen_modo, dias_retencion: dias }).eq("id", empresa.id));
       await refrescar();
       setEstado("Guardado.");
     } catch (err) { setError(err.message); }
@@ -65,6 +57,9 @@ function DatosEmpresa({ empresa }) {
         <Campo etiqueta="Dirección"><input className="campo" value={f.direccion} onChange={cambiar("direccion")} /></Campo>
         <Campo etiqueta="Texto al pie de la factura" className="sm:col-span-2" ayuda="Ej.: garantía, condiciones de devolución, cuentas para transferir.">
           <textarea className="campo min-h-16" value={f.pie_factura} onChange={cambiar("pie_factura")} />
+        </Campo>
+        <Campo etiqueta="Días de retención de un conduce" ayuda="Después de esos días, el conduce avisa que la retención venció.">
+          <input className="campo tabular-nums" value={f.dias_retencion} onChange={cambiar("dias_retencion")} inputMode="numeric" />
         </Campo>
         <Campo etiqueta="Cómo se calcula el margen">
           <select className="campo" value={f.margen_modo} onChange={cambiar("margen_modo")}>
@@ -139,6 +134,60 @@ function PlantillaConduce({ empresa }) {
           <div className="rotulo mb-1">Vista previa (ejemplo)</div>
           <div className="overflow-x-auto rounded-md border border-borde bg-white p-6 shadow-sm">
             <DocumentoConduce {...EJEMPLO} empresa={empresa} plantilla={plantillaDe({ plantilla_conduce: p }, campo)} campo={campo} articulo={articulo} />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const PIEZA_EJEMPLO = { referencia: "52119-0K010-G", nombre: "BUMPER DELANTERO", codigo_alterno: "TY-BUM-16G", anio_desde: 2016, anio_hasta: 2020,
+  calidad: "genuina", ubicacion: "TRAMO A-02", precio: 8505 };
+
+function PlantillaEtiqueta({ empresa }) {
+  const { campo, refrescar } = useSesion();
+  const [p, setP] = useState(() => ({ ...PLANTILLA_ETIQUETA_BASE, ...(empresa.plantilla_etiqueta ?? {}) }));
+  const [estado, setEstado] = useState("");
+  const [error, setError] = useState("");
+  const poner = (k, v) => { setP({ ...p, [k]: v }); setEstado(""); };
+  async function guardar() {
+    setError("");
+    try {
+      await q(db.from("empresas").update({ plantilla_etiqueta: p }).eq("id", empresa.id));
+      await refrescar();
+      setEstado("Guardada. Las etiquetas salen así desde ahora.");
+    } catch (err) { setError(err.message); }
+  }
+  const visible = { ...p };
+  for (const [k, , dep] of OPCIONES_ETIQUETA) if (dep && !campo(dep).activo) visible[k] = false;
+  return (
+    <section className="tarjeta p-5">
+      <h2 className="font-semibold">Plantilla de la etiqueta</h2>
+      <p className="mb-4 text-sm text-suave">Qué datos salen en la etiqueta que se imprime desde la ficha de cada pieza (para pegar en el tramo o en la caja).</p>
+      <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
+        <div>
+          <Campo etiqueta="Tamaño">
+            <select className="campo" value={p.tamano} onChange={(e) => poner("tamano", e.target.value)}>
+              {Object.entries(TAMANOS).map(([k, x]) => <option key={k} value={k}>{x.nombre}</option>)}
+            </select>
+          </Campo>
+          <div className="rotulo mb-1 mt-4">Datos</div>
+          {OPCIONES_ETIQUETA.filter(([, , dep]) => !dep || campo(dep).activo).map(([k, texto, dep]) => (
+            <label key={k} className="flex items-center gap-2.5 py-1 text-sm">
+              <input type="checkbox" className="size-4 accent-zinc-900" checked={!!p[k]} onChange={(e) => poner(k, e.target.checked)} />
+              {texto ?? campo(dep).nombre}
+            </label>
+          ))}
+          <div className="mt-4 space-y-2">
+            <MensajeError>{error}</MensajeError>
+            {estado && <p className="text-sm text-ok">{estado}</p>}
+            <button className="btn-primario w-full" onClick={guardar}>Guardar plantilla</button>
+          </div>
+        </div>
+        <div>
+          <div className="rotulo mb-1">Vista previa (tamaño real)</div>
+          <div className="grid min-h-48 place-items-center rounded-lg bg-[repeating-linear-gradient(45deg,#f4f4f5,#f4f4f5_8px,#fafafa_8px,#fafafa_16px)] p-8">
+            <div className="shadow-lg ring-1 ring-zinc-300"><Etiqueta pieza={PIEZA_EJEMPLO} marca="TOYOTA" modelo="HILUX/FORTUNER" plantilla={visible} empresa={empresa} campo={campo} /></div>
           </div>
         </div>
       </div>

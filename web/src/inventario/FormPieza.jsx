@@ -3,7 +3,7 @@ import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { useCatalogo } from "../lib/catalogo";
 import { CALIDADES, calidadPorSufijo, calidadSugerida, nombreCalidad } from "../lib/formato";
-import { Campo, MensajeError, Ventana } from "../lib/ui";
+import { Campo, EnPagina, MensajeError, Ventana } from "../lib/ui";
 
 // Crear o editar una pieza. Cada grupo de datos se habilita según el permiso de la persona:
 // datos (editar_piezas), ubicación (editar_ubicacion) y precio (editar_precios).
@@ -13,7 +13,8 @@ const vacio = { nombre: "", referencia: "", codigo_alterno: "", marca_id: "", mo
 
 const aTexto = (p) => Object.fromEntries(Object.keys(vacio).map((k) => [k, p?.[k] == null ? "" : String(p[k])]));
 
-export default function FormPieza({ pieza, onCerrar, onGuardado }) {
+export default function FormPieza({ pieza, onCerrar, onGuardado, enPagina = false }) {
+  const Marco = enPagina ? EnPagina : Ventana;
   const { puede, campo, articulo } = useSesion();
   const ver = (k) => campo(k).activo;
   const catalogo = useCatalogo();
@@ -62,7 +63,7 @@ export default function FormPieza({ pieza, onCerrar, onGuardado }) {
         ? await q(db.from("piezas").insert(envio).select().single())
         : await q(db.from("piezas").update(envio).eq("id", pieza.id).select().single());
       onGuardado(fila.id);
-      onCerrar();
+      if (!enPagina) onCerrar();
     } catch (err) {
       // 0 filas cambiadas = RLS no lo dejó (demo y Supabase lo dicen distinto)
       setError(/no se encontró|no\) rows|0 rows/i.test(err.message) ? "No tiene permiso para cambiar esta pieza." : err.message);
@@ -72,7 +73,7 @@ export default function FormPieza({ pieza, onCerrar, onGuardado }) {
   }
 
   return (
-    <Ventana titulo={nueva ? `Agregar ${articulo.singular.toLowerCase()}` : `Editar ${pieza.referencia}`} onCerrar={onCerrar}>
+    <Marco titulo={nueva ? `Agregar ${articulo.singular.toLowerCase()}` : `Editar ${pieza.referencia}`} onCerrar={onCerrar}>
       <form onSubmit={guardar} className="space-y-5">
         <fieldset disabled={!pDatos} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Campo etiqueta="Descripción" className="sm:col-span-2">
@@ -136,6 +137,6 @@ export default function FormPieza({ pieza, onCerrar, onGuardado }) {
           <button className="btn-primario" disabled={guardando}>{guardando ? "Guardando…" : nueva ? `Crear ${articulo.singular.toLowerCase()}` : "Guardar cambios"}</button>
         </div>
       </form>
-    </Ventana>
+    </Marco>
   );
 }

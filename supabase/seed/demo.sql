@@ -14,12 +14,15 @@ insert into auth.users (id, email) values
 insert into plataforma_admins values ('00000000-0000-0000-0000-0000000000f1');
 
 insert into empresas (slug, nombre, rnc, telefono, whatsapp, direccion, pie_factura)
-values ('demo', 'Empresa Demo', '000-00000-0', '809-000-0000', '809-000-0000',
+values ('demo', 'Empresa Demo', '1-01-00000-1', '809-000-0000', '809-000-0000',
         'Av. Principal #1, Santo Domingo', 'Gracias por su compra.');
+-- Opciones que decide el superusuario: esta empresa está registrada (ITBIS aparte, NCF tradicional) y usa proformas.
+update empresas set opciones = '{"itbis": true, "itbis_tasa": 18, "precio_incluye_itbis": false, "comprobantes": "tradicional", "proforma": true}'
+ where slug = 'demo';
 
 insert into usuarios (user_id, empresa_id, nombre, usuario, es_admin, permisos) values
   ('00000000-0000-0000-0000-0000000000a1', 1, 'Administrador', 'admin',    true,  '{}'),
-  ('00000000-0000-0000-0000-0000000000a2', 1, 'María Ventas',  'maria',    false, '{clientes,conduces,facturar}'),
+  ('00000000-0000-0000-0000-0000000000a2', 1, 'María Ventas',  'maria',    false, '{clientes,conduces,facturar,cobros}'),
   ('00000000-0000-0000-0000-0000000000a3', 1, 'Pedro Almacén', 'pedro',    false, '{entradas,preparar,editar_ubicacion}'),
   ('00000000-0000-0000-0000-0000000000a4', 1, 'Luisa Consulta','luisa',    false, '{}');
 
@@ -99,7 +102,16 @@ insert into clientes (nombre, rnc_cedula, telefono, whatsapp, direccion, descuen
   ('Auto Servicio Méndez',    '131-00000-1',   '829-555-0202', '829-555-0202', 'Av. 27 de Febrero #200, Santo Domingo', 5),
   ('Juan Pérez',              '402-0000000-1', '849-555-0303', null,           'Los Alcarrizos', 0);
 
--- Un conduce retenido y uno facturado, para ver la ficha completa.
+-- Comprobantes fiscales autorizados (números ficticios de ejemplo).
+select ncf_secuencia_registrar('B01', 1, 500, ((now() at time zone 'America/Santo_Domingo')::date + interval '1 year')::date, 'Autorización de ejemplo');
+select ncf_secuencia_registrar('B02', 1, 2000, ((now() at time zone 'America/Santo_Domingo')::date + interval '1 year')::date, 'Autorización de ejemplo');
+select ncf_secuencia_registrar('B04', 1, 50, ((now() at time zone 'America/Santo_Domingo')::date + interval '1 year')::date, 'Autorización de ejemplo');
+
+-- Finanzas: caja y banco; los dos primeros clientes tienen crédito (30 días).
+insert into cuentas (nombre, tipo, saldo_inicial) values ('Caja general', 'caja', 5000), ('Banco Popular', 'banco', 120000);
+update clientes set credito_limite = 150000, credito_dias = 30 where codigo in (1, 2);
+
+-- Un conduce retenido y uno facturado (contado), para ver la ficha completa.
 select conduce_crear((select id from clientes where codigo = 1),
   jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = '52119-0K010-G'), 'cantidad', 2)),
   'Pasa a buscarlo en la tarde');
@@ -107,8 +119,48 @@ select conduce_crear((select id from clientes where codigo = 2),
   jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = '52119-0K010-R'), 'cantidad', 1),
                     jsonb_build_object('pieza_id', (select id from piezas where referencia = '90915-YZZD1-G'), 'cantidad', 6)));
 select conduce_facturar((select id from conduces where numero = 2));
+-- Facturas a crédito: una con abono (se pondrá vencida abajo) y otra al día.
+select conduce_crear((select id from clientes where codigo = 1),
+  jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = '81170-0K010-G'), 'cantidad', 1),
+                    jsonb_build_object('pieza_id', (select id from piezas where referencia = '87910-0K360-R'), 'cantidad', 2)));
+select conduce_facturar((select id from conduces where numero = 3), 'credito');
+select pago_registrar((select id from clientes where codigo = 1), 5000, 'transferencia',
+  (select id from cuentas where nombre = 'BANCO POPULAR' or nombre = 'Banco Popular' limit 1), 'TRF-88120', 'Abono');
+select conduce_crear((select id from clientes where codigo = 2),
+  jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = '04465-0K290-G'), 'cantidad', 2)));
+select conduce_facturar((select id from conduces where numero = 4), 'credito');
+-- Gastos del mes
+select gasto_registrar('Alquiler', 'Alquiler del local', 25000, (select id from cuentas where tipo = 'banco' limit 1), 'transferencia', (now() at time zone 'America/Santo_Domingo')::date - 1, 'Inmobiliaria Central');
+select gasto_registrar('Electricidad', 'Factura de luz', 4800, null, 'efectivo', (now() at time zone 'America/Santo_Domingo')::date, 'Edesur');
+select gasto_registrar('Combustible', 'Gasoil del camión de reparto', 1500);
+-- Ajustes de inventario: un cruce y una salida directa
+select ajuste_registrar('cruce', 'En el TRAMO A-02 había un bumper usado registrado como reemplazo',
+  jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = '52119-0K010-R'), 'cantidad', -1),
+                    jsonb_build_object('pieza_id', (select id from piezas where referencia = '52119-0K010-U'), 'cantidad', 1)));
+select ajuste_registrar('salida', 'Llegó roto del suplidor y no se puede vender',
+  jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = '17801-0C010-R'), 'cantidad', -1)));
+-- Devolución con nota de crédito: 2 filtros de la factura 1 (contado) vinieron dañados; el monto queda a favor
+-- y paga solo la factura a crédito pendiente del mismo cliente.
+select devolucion_registrar((select id from facturas where numero = 1), 'defectuosa', 'Dos filtros vinieron con la rosca dañada',
+  (select jsonb_agg(jsonb_build_object('linea_id', fl.id, 'cantidad', 2, 'reingresa', false))
+     from factura_lineas fl join facturas f on f.id = fl.factura_id where f.numero = 1 and fl.referencia = '90915-YZZD1-G'));
+select nota_credito_registrar((select id from devoluciones where numero = 1), 'a_favor');
+-- Proformas: una abierta para un cliente de paso y otra de un cliente de la cartera.
+select proforma_guardar(null, null, 'Carlos Rodríguez (de paso)',
+  jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = '52119-0K010-G'), 'cantidad', 1),
+                    jsonb_build_object('pieza_id', (select id from piezas where referencia = '81170-0K010-G'), 'cantidad', 2)),
+  'Precio sujeto a existencia', 15);
+select proforma_guardar(null, (select id from clientes where codigo = 2), null,
+  jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = '04465-0K290-G'), 'cantidad', 4)), null, 7);
+-- Bitácora de clientes
+select cliente_nota_agregar((select id from clientes where codigo = 1), 'llamada', 'Se le llamó por la factura vencida; promete pagar el viernes.');
+select cliente_nota_agregar((select id from clientes where codigo = 2), 'incidencia', 'Reclamó por filtros defectuosos: se le hizo devolución y nota de crédito.');
 update piezas set ubicacion = 'TRAMO A-01' where referencia = '52119-0K010-G';   -- (sin cambio: no deja historial)
 update piezas set precio = 12900 where referencia = '52119-0K010-G';             -- deja rastro en el historial
 
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
+-- La primera factura a crédito es de hace 45 días: queda vencida (aviso en Finanzas).
+update facturas set fecha = now() - interval '45 days', vence = (now() at time zone 'America/Santo_Domingo')::date - 15 where numero = 2;
+update conduces set creado_en = now() - interval '45 days' where numero = 3;
+update pagos set fecha = now() - interval '20 days' where numero = (select max(numero) from pagos where factura_id is null);

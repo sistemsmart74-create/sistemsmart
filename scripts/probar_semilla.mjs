@@ -15,5 +15,7 @@ const { rows } = await db.query(`select
   (select count(*) from piezas) piezas, (select count(*) from piezas where precio > 0) con_precio,
   (select sum(existencia) from piezas) existencia, (select sum(retenido) from piezas) retenido,
   (select count(*) from clientes) clientes, (select count(*) from conduces) conduces,
-  (select count(*) from facturas) facturas, (select count(*) from historial where accion = 'editar') cambios`);
+  (select count(*) from facturas) facturas, (select count(*) from historial where accion = 'editar') cambios,
+  (select count(*) from asientos) asientos,
+  (select sum(debe) = sum(haber) from asiento_lineas) asientos_cuadran`);
 console.log(rows[0]);

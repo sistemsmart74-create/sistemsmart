@@ -10,7 +10,9 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 const VERSION = 1;
 const USUARIO_VALIDO = /^[a-z0-9._-]{3,30}$/;
 const PERMISOS = ["editar_piezas", "editar_ubicacion", "editar_precios", "costos", "entradas", "ajustar_inventario",
-                  "clientes", "descuentos", "conduces", "preparar", "facturar", "anular_facturas"];
+                  "clientes", "descuentos", "conduces", "preparar", "facturar", "anular_facturas",
+                  "cobros", "gastos", "finanzas",
+                  "devoluciones", "editar_conduces", "autorizar_credito", "fiscal", "contabilidad"];
 
 const cors = {
   "Access-Control-Allow-Origin": "*",

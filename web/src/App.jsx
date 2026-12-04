@@ -6,15 +6,102 @@ import Encabezado from "./Encabezado";
 import Buscador from "./inventario/Buscador";
 import Ficha from "./inventario/Ficha";
 import Catalogo from "./inventario/Catalogo";
+import { AgregarPieza, Exportar, ImportarPagina } from "./inventario/PaginasInventario";
+import { Ajuste, Ajustes, Movimientos, NuevoAjuste } from "./inventario/Ajustes";
 import Plataforma from "./Plataforma";
 import Ordenes from "./compras/Ordenes";
 import Orden from "./compras/Orden";
 import Clientes from "./clientes/Clientes";
+import Cliente from "./clientes/Cliente";
+import { Devolucion, Devoluciones, NuevaDevolucion } from "./ventas/Devoluciones";
+import { NotaCredito, NotasCredito, NuevaNotaCredito, ReporteNotasCredito } from "./ventas/NotasCredito";
+import { NuevaProforma, Proforma, Proformas } from "./ventas/Proformas";
+import { Comprobantes, ReporteDgii, Secuencias } from "./finanzas/Fiscal";
+import { EcfEnvios, EcfPreparacion, EcfRecibidos } from "./finanzas/Ecf";
 import Conduces from "./conduces/Conduces";
 import NuevoConduce from "./conduces/NuevoConduce";
 import Conduce from "./conduces/Conduce";
 import Factura from "./conduces/Factura";
 import Configuracion from "./Configuracion";
+import { Reportes, Resumen } from "./finanzas/Resumen";
+import { Facturar, Facturas } from "./finanzas/Facturacion";
+import { Cobros, CuentasCobrar, EstadoCuenta, NuevoCobro, Recibo } from "./finanzas/Cobros";
+import { Cuenta, Cuentas, Gastos, NuevoGasto } from "./finanzas/Gastos";
+import { CuentasPorPagar } from "./finanzas/CuentasPorPagar";
+import { PagoProveedor } from "./finanzas/PagoProveedor";
+import { CajaChica } from "./finanzas/CajaChica";
+import { Apertura, Balanza, BalanceGeneral, CatalogoCuentas, Cierre, Diario, EstadoResultados, Mayor, NuevoAsiento } from "./contabilidad/Contabilidad";
+
+// Rutas: [patrón, página]. Cada opción del menú (lib/menu.js) es una de estas páginas.
+// Los permisos los revisa cada página (y otra vez la base en cada rpc).
+const RUTAS = [
+  [/^\/(inventario)?$/, () => <Buscador />],
+  [/^\/inventario\/pieza\/(\d+)$/, (m) => <Ficha id={Number(m[1])} />],
+  [/^\/inventario\/nueva$/, () => <AgregarPieza />],
+  [/^\/inventario\/importar$/, () => <ImportarPagina />],
+  [/^\/inventario\/exportar$/, () => <Exportar />],
+  [/^\/inventario\/ajustes$/, () => <Ajustes />],
+  [/^\/inventario\/ajustes\/nuevo$/, () => <NuevoAjuste />],
+  [/^\/inventario\/ajustes\/(\d+)$/, (m) => <Ajuste key={m[1]} id={Number(m[1])} />],
+  [/^\/inventario\/movimientos$/, () => <Movimientos />],
+  [/^\/(inventario\/)?catalogo$/, (m, puede) => (puede("editar_piezas") ? <Catalogo /> : <SinPermiso />)],
+  [/^\/compras$/, (m, puede) => (puede("entradas", "costos") ? <Ordenes /> : <SinPermiso />)],
+  [/^\/compras\/(\d+|nueva)$/, (m, puede) => (puede("entradas", "costos") ? <Orden key={m[1]} id={m[1] === "nueva" ? null : Number(m[1])} /> : <SinPermiso />)],
+  [/^\/clientes$/, () => <Clientes />],
+  [/^\/clientes\/(\d+)$/, (m) => <Cliente key={m[1]} id={Number(m[1])} />],
+  [/^\/conduces$/, () => <Conduces />],
+  [/^\/conduces\/nuevo$/, () => <NuevoConduce />],
+  [/^\/conduces\/(\d+)$/, (m) => <Conduce key={m[1]} id={Number(m[1])} />],
+  [/^\/conduces\/(\d+)\/editar$/, (m) => <NuevoConduce key={`e${m[1]}`} editar={Number(m[1])} />],
+  [/^\/ventas\/devoluciones$/, () => <Devoluciones />],
+  [/^\/ventas\/devoluciones\/nueva$/, () => <NuevaDevolucion />],
+  [/^\/ventas\/devoluciones\/(\d+)$/, (m) => <Devolucion key={m[1]} id={Number(m[1])} />],
+  [/^\/ventas\/notas-credito$/, () => <NotasCredito />],
+  [/^\/ventas\/notas-credito\/nueva$/, () => <NuevaNotaCredito />],
+  [/^\/ventas\/notas-credito\/reporte$/, () => <ReporteNotasCredito />],
+  [/^\/ventas\/notas-credito\/(\d+)$/, (m) => <NotaCredito key={m[1]} id={Number(m[1])} />],
+  [/^\/ventas\/proformas$/, () => <Proformas />],
+  [/^\/ventas\/proformas\/nueva$/, () => <NuevaProforma />],
+  [/^\/ventas\/proformas\/(\d+)$/, (m) => <Proforma key={m[1]} id={Number(m[1])} />],
+  [/^\/ventas\/proformas\/(\d+)\/editar$/, (m) => <NuevaProforma key={`e${m[1]}`} editar={Number(m[1])} />],
+  [/^\/facturas\/(\d+)$/, (m) => <Factura key={m[1]} id={Number(m[1])} />],
+  [/^\/finanzas$/, () => <Resumen />],
+  [/^\/finanzas\/facturar$/, () => <Facturar />],
+  [/^\/finanzas\/facturas$/, () => <Facturas />],
+  [/^\/finanzas\/cobrar$/, () => <CuentasCobrar />],
+  [/^\/finanzas\/clientes\/(\d+)$/, (m) => <EstadoCuenta key={m[1]} id={Number(m[1])} />],
+  [/^\/finanzas\/cobros$/, () => <Cobros />],
+  [/^\/finanzas\/cobros\/nuevo$/, () => <NuevoCobro />],
+  [/^\/finanzas\/cobros\/(\d+)$/, (m) => <Recibo key={m[1]} id={Number(m[1])} />],
+  [/^\/finanzas\/gastos$/, () => <Gastos />],
+  [/^\/finanzas\/gastos\/nuevo$/, () => <NuevoGasto />],
+  [/^\/finanzas\/cuentas$/, () => <Cuentas />],
+  [/^\/finanzas\/cuentas\/(\d+)$/, (m) => <Cuenta key={m[1]} id={Number(m[1])} />],
+  [/^\/finanzas\/cuentas-por-pagar$/, () => <CuentasPorPagar />],
+  [/^\/finanzas\/pagos-proveedores\/nuevo$/, () => <PagoProveedor />],
+  [/^\/finanzas\/caja-chica$/, () => <CajaChica />],
+  [/^\/finanzas\/reportes$/, () => <Reportes />],
+  ...[
+    [/^\/contabilidad(\/diario)?$/, () => <Diario />],
+    [/^\/contabilidad\/diario\/nuevo$/, () => <NuevoAsiento />],
+    [/^\/contabilidad\/mayor$/, () => <Mayor />],
+    [/^\/contabilidad\/balanza$/, () => <Balanza />],
+    [/^\/contabilidad\/resultados$/, () => <EstadoResultados />],
+    [/^\/contabilidad\/balance$/, () => <BalanceGeneral />],
+    [/^\/contabilidad\/catalogo$/, () => <CatalogoCuentas />],
+    [/^\/contabilidad\/apertura$/, () => <Apertura />],
+    [/^\/contabilidad\/cierre$/, () => <Cierre />],
+  ].map(([re, pag]) => [re, (m, puede) => (puede("contabilidad") ? pag(m) : <SinPermiso />)]),
+  [/^\/finanzas\/fiscal\/secuencias$/, (m, puede) => (puede("fiscal", "finanzas") ? <Secuencias /> : <SinPermiso />)],
+  [/^\/finanzas\/fiscal\/comprobantes$/, (m, puede) => (puede("fiscal", "finanzas") ? <Comprobantes /> : <SinPermiso />)],
+  [/^\/finanzas\/fiscal\/ecf$/, (m, puede) => (puede("fiscal", "finanzas") ? <EcfPreparacion /> : <SinPermiso />)],
+  [/^\/finanzas\/fiscal\/ecf\/envios$/, (m, puede) => (puede("fiscal", "finanzas", "facturar") ? <EcfEnvios /> : <SinPermiso />)],
+  [/^\/finanzas\/fiscal\/ecf\/recibidos$/, (m, puede) => (puede("fiscal", "finanzas") ? <EcfRecibidos /> : <SinPermiso />)],
+  [/^\/finanzas\/fiscal\/(607|608)$/, (m, puede) => (puede("fiscal", "finanzas") ? <ReporteDgii key={m[1]} formato={m[1]} /> : <SinPermiso />)],
+  [/^\/configuracion(\/conduce|\/etiqueta|\/usuarios)?$/, () => <Configuracion />],
+];
+
+const SinPermiso = () => <Vacio titulo="No tiene permiso para esta página">Pida el permiso al administrador.</Vacio>;
 
 export default function App() {
   const { cargando, perfil, plataforma, puede } = useSesion();
@@ -23,25 +110,14 @@ export default function App() {
   if (cargando) return <div className="mx-auto max-w-6xl px-4"><Cargando texto="Preparando el sistema…" /></div>;
   if (!perfil && !plataforma) return <Login />;
 
-  let pagina;
-  const ficha = camino.match(/^\/inventario\/pieza\/(\d+)$/);
-  const orden = camino.match(/^\/compras\/(\d+|nueva)$/);
-  const compras = puede("entradas", "costos");
-  const conduce = camino.match(/^\/conduces\/(\d+)$/);
-  const factura = camino.match(/^\/facturas\/(\d+)$/);
+  let pagina = <Vacio titulo="Esta página no existe">Use el menú de arriba.</Vacio>;
   if (plataforma) pagina = <Plataforma />;
-  else if (ficha) pagina = <Ficha id={Number(ficha[1])} />;
-  else if (camino === "/catalogo" && puede("editar_piezas")) pagina = <Catalogo />;
-  else if (camino === "/compras" && compras) pagina = <Ordenes />;
-  else if (orden && compras) pagina = <Orden key={orden[1]} id={orden[1] === "nueva" ? null : Number(orden[1])} />;
-  else if (camino === "/clientes") pagina = <Clientes />;
-  else if (camino.startsWith("/configuracion")) pagina = <Configuracion />;
-  else if (camino === "/conduces") pagina = <Conduces />;
-  else if (camino === "/conduces/nuevo") pagina = <NuevoConduce />;
-  else if (conduce) pagina = <Conduce key={conduce[1]} id={Number(conduce[1])} />;
-  else if (factura) pagina = <Factura key={factura[1]} id={Number(factura[1])} />;
-  else if (camino === "/" || camino === "/inventario") pagina = <Buscador />;
-  else pagina = <Vacio titulo="Esta página no existe">Use el menú de arriba.</Vacio>;
+  else {
+    for (const [re, hacer] of RUTAS) {
+      const m = camino.match(re);
+      if (m) { pagina = hacer(m, puede); break; }
+    }
+  }
 
   return (
     <div className="min-h-dvh">

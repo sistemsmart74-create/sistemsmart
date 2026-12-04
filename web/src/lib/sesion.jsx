@@ -14,6 +14,9 @@ export const CAMPOS_BASE = {
   ubicacion: { nombre: "Ubicación", activo: true },
 };
 
+// Opciones fiscales y módulos que el superusuario enciende por empresa (empresas.opciones).
+export const OPCIONES_BASE = { itbis: false, itbis_tasa: 18, precio_incluye_itbis: false, comprobantes: "ninguno", proforma: false };
+
 /** Carga la sesión, el usuario (permisos) y su empresa; o si es el superusuario de la plataforma. */
 export function ProveedorSesion({ children }) {
   const [estado, setEstado] = useState({ cargando: true, perfil: null, empresa: null, plataforma: false });
@@ -50,5 +53,6 @@ export function useSesion() {
   const campos = { ...CAMPOS_BASE, ...(s.empresa?.campos ?? {}) };
   /** Nombre y si se usa un campo: campo("marca") → { nombre: "Marca", activo: true } */
   const campo = (k) => ({ ...CAMPOS_BASE[k], ...(campos[k] ?? {}) });
-  return { ...s, puede, campo, articulo: campo("articulo") };
+  const opciones = { ...OPCIONES_BASE, ...(s.empresa?.opciones ?? {}) };
+  return { ...s, puede, campo, articulo: campo("articulo"), opciones };
 }

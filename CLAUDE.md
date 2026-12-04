@@ -16,6 +16,16 @@ Es un proyecto **aparte** del Portal LBC (`C:\Proyectos\metas-lbc`). Carpeta: `C
 - **Plantilla del conduce:** la decide cada empresa (su admin) en Configuración; `plantillaDe(empresa, campo)` la combina con los campos del superusuario.
 - **Marcas:** `codigo` (TY) + `nombre` (TOYOTA) = UNA marca; el trigger impide crear la otra por separado; buscador e importación aceptan cualquiera de los dos; `marca_unir()` junta duplicadas (modelos y piezas). Exportar usa el código si lo hay.
 - La factura guarda copia de empresa, cliente y piezas (jsonb y líneas): no depende de cambios posteriores.
+- **Ajustes de inventario** (0009): solo con `ajuste_registrar` (cruce · salida · entrada · conteo), justificación obligatoria, kardex con `ajuste_id`.
+- **Finanzas** (0009): facturar con `conduce_facturar(conduce, condicion, metodo, cuenta, referencia, dias)`; contado crea el recibo; crédito exige `clientes.credito_limite` (lo cambia solo quien tiene `finanzas`). Cobros con `pago_registrar` / `pago_anular` (lo no aplicado queda a favor y se aplica solo); gastos con `gasto_registrar` / `gasto_anular`; nada de esto se escribe directo. Saldos y estados salen de las vistas (`vista_facturas`, `vista_cxc`, `vista_cuentas`).
+- **Devoluciones y notas de crédito** (0010): `devolucion_registrar` (piezas de esa factura, motivo; reingresa o no) → `nota_credito_registrar` (a favor o reembolso; se guarda en `pagos` tipo `nota_credito`). Se anulan, no se borran. Factura con devoluciones no se anula.
+- **Clientes** (0010): bitácora `cliente_nota_agregar`; `cliente_cerrar`/`cliente_reabrir` (finanzas, justificación); cotejos `cliente_cotejo` (`autorizar_credito`). `conduce_facturar` bloquea crédito con límite pasado o vencidas sin cotejo; cerrado bloquea conduces y facturas. `cliente_credito()` alimenta los avisos (`clientes/credito.jsx`).
+- **Fiscal** (0011): `empresas.opciones` (ITBIS, tasa, precio con ITBIS incluido, comprobantes ninguno/tradicional/electronico, proforma) SOLO con `plataforma_opciones()`; la web lo lee con `opciones` de `useSesion()`. Totales con `_itbis()` en la base y `totales()`/`totalesVenta()`/`filasTotales()` en `formato.js` (misma cuenta). NCF solo con `_ncf_tomar()` desde secuencias (`ncf_secuencias`, permiso `fiscal`); `conduce_facturar(..., p_comprobante)`; la NC toma B04/E34 en su trigger. Reportes `dgii_607` / `dgii_608`.
+- **Contabilidad** (0012): catálogo por empresa (`cuentas_contables`, `_catalogo_crear`); asientos SOLO con `_asentar` (cuadrado, cuentas sin subcuentas). Los automáticos salen de `_contabilizar(origen, id)` en triggers DIFERIDOS (al confirmar); en las pruebas se fuerzan con `set constraints all immediate`. Documento nuevo que mueve dinero, inventario o CxC = su rama en `_contabilizar` + su trigger. Anular = `_revertir` (reverso), nunca borrar. Manuales: `asiento_registrar` / `asiento_anular` (permiso `contabilidad`). Cierre: `contabilidad_cerrar`.
+- **e-CF** (0013): cola `ecf_envios` (trigger al crear factura/nota con E3x); datos del XML solo con `_ecf_datos`; resultados solo con `_ecf_resultado` (service_role desde la Edge Function `ecf`). XML, firma, cifrado y cliente DGII en `supabase/functions/_shared/ecf/*.ts` (puros; la web y `scripts/probar_ecf.mjs` los importan). `ecf_certificados` NUNCA lleva grants para la web. Los `.p12`/`.pfx` no se suben al repo.
+- **Proforma** (0011): `proforma_guardar` / `proforma_convertir` (usa `conduce_crear`) / `proforma_anular`; no retiene.
+- **Editar conduce** no facturado: solo `conduce_editar` (permiso `editar_conduces`), queda en `conduce_cambios`.
+- **Menú:** cada opción de un módulo es su propia página; se declara en `web/src/lib/menu.js` y su ruta en `App.jsx`.
 - Numeración consecutiva por empresa y sin huecos con `_siguiente()` (`contadores`).
 - **Privilegios:** la migración quita todo a `anon`/`authenticated` y concede por columna. Cada migración nueva repite el patrón (Supabase da todo por defecto).
 - Las fases van en orden y **se pregunta al usuario antes de pasar a la siguiente**. Aplicar SQL a producción siempre pide aprobación.
@@ -36,7 +46,7 @@ Es un proyecto **aparte** del Portal LBC (`C:\Proyectos\metas-lbc`). Carpeta: `C
 ```
 supabase/migrations/0001_esquema.sql   empresas, usuarios y permisos, catálogo, piezas, kardex, entradas, conduces, facturas, historial, buscador, RLS
 supabase/tests/_supabase_local.sql     imita roles y auth de Supabase para probar en local (NO se aplica en Supabase)
-supabase/tests/verificar_fase1.sql     99 comprobaciones (permisos, retención, facturas, buscador, aislamiento entre empresas)
+supabase/tests/verificar_fase1.sql     98 comprobaciones (permisos, retención, facturas, buscador, aislamiento entre empresas)
 scripts/probar_local.mjs               corre migraciones + pruebas en PGlite (Postgres dentro de Node), todo en ROLLBACK
 scripts/probar_semilla.mjs             comprueba que los datos de ejemplo de la vista previa cargan
 supabase/seed/demo.sql                 datos de ejemplo SOLO para la vista previa (empresa ficticia, 4 usuarios, 24 piezas)
@@ -75,6 +85,30 @@ web/src/usuarios/Usuarios.jsx          crear acceso (usuario sugerido, contrase�
 web/src/lib/permisos.js                catálogo PERMISOS (nombre, grupo, descripción) y PLANTILLAS (Ventas, Almacén…)
 supabase/functions/usuarios/index.ts   Edge Function: crear (admin → su empresa; superusuario → empresa_id, primer admin) y clave. En la vista previa la imita demo.js (funcionUsuarios)
 web/src/conduces/Factura.jsx · pdfFactura.js  factura desde la COPIA guardada: imprimir, PDF (jsPDF) y WhatsApp (teléfono: compartir el PDF; PC: descarga + wa.me con el mensaje)
+supabase/migrations/0009_…sql          ajustes de inventario; finanzas: contado/crédito, cobros y adelantos, gastos, cuentas, transferencias, finanzas_resumen; permisos cobros/gastos/finanzas
+supabase/tests/verificar_finanzas.sql  ajustes, crédito, cobros, vencidas, gastos, cuentas, resumen, aislamiento (48)
+web/src/lib/menu.js                    módulos, grupos (submenú en cascada) y opciones del menú (con permisos)
+web/src/inventario/PaginasInventario.jsx  agregar, importar y exportar como páginas
+web/src/inventario/Ajustes.jsx · ElegirPieza.jsx  ajustes (lista, nuevo, detalle) y kardex general
+supabase/migrations/0010_…sql          devoluciones, notas de crédito, bitácora/cierre/cotejos de clientes, editar conduce, plantilla de etiqueta, facturas.ncf
+supabase/tests/verificar_devoluciones.sql  (53)
+web/src/ventas/Devoluciones.jsx · NotasCredito.jsx  registrar/consultar devoluciones; notas de crédito y reporte mensual
+web/src/clientes/Cliente.jsx · credito.jsx  ficha del cliente (cotejos, cierre, bitácora) y avisos de crédito
+web/src/inventario/Etiqueta.jsx        etiqueta de la pieza (plantilla, Code 128, impresión por tamaño)
+supabase/migrations/0011_fiscal.sql    opciones fiscales del superusuario, ITBIS, secuencias NCF/e-CF, 607/608, proformas, resumen sin ITBIS
+supabase/tests/verificar_fiscal.sql    (56)
+web/src/finanzas/Fiscal.jsx            secuencias, comprobantes emitidos, formatos 607 y 608 (TXT)
+web/src/ventas/Proformas.jsx           proformas: lista, crear/cambiar, documento, convertir en conduce
+supabase/migrations/0012_contabilidad.sql  catálogo de cuentas RD, asientos automáticos y manuales, cierre, balanza, mayor, cuadre
+supabase/tests/verificar_contabilidad.sql  (67)
+supabase/migrations/0013_ecf.sql        e-CF: configuración, certificado cifrado, cola de envíos, datos del XML, recibidos, anulación de rangos
+supabase/tests/verificar_ecf.sql       (38)
+supabase/functions/_shared/ecf/        formato (URLs DGII, fechas, QR) · xml (ECF, RFCE, ARECF, ACECF, ANECF) · firma (XMLDSig, .p12, AES-GCM) · dgii (cliente) · servidor
+supabase/functions/ecf/ · ecf-receptor/  Edge Functions: certificado, enviar, consultar, anular, aprobación · receptor público
+scripts/probar_ecf.mjs                 XML, firma y verificación, cifrado, QR y cliente DGII simulado (41; corre con npm run probar)
+web/src/finanzas/Ecf.jsx · timbre.js   preparación (lo que falta), envíos a la DGII (XML), recibidos; QR en factura y PDF
+web/src/contabilidad/Contabilidad.jsx  diario, nuevo asiento, mayor, balanza, estado de resultados, balance general, catálogo, saldos iniciales, cierre
+web/src/finanzas/                      Resumen/Reportes · Facturacion (facturar conduce, consultar facturas) · Cobros (cuentas por cobrar, estado de cuenta, cobros, recibo) · Gastos (gastos, caja y bancos) · VentanaFacturar
 ```
 
 ## Cómo probar

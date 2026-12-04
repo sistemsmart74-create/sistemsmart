@@ -3,13 +3,14 @@ import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { refrescarCatalogo } from "../lib/catalogo";
 import { anios } from "../lib/formato";
-import { MensajeError, Ventana } from "../lib/ui";
+import { EnPagina, MensajeError, Ventana } from "../lib/ui";
 import Icono from "../lib/Icono";
 import { leerInventario } from "./excelInventario";
 import { celdasDeExcel, descargarPlantilla } from "./exportarInventario";
 
 // Importar el catálogo desde Excel: elegir archivo → vista previa con avisos → importar (todo o nada).
-export default function Importar({ onCerrar, onListo }) {
+export default function Importar({ onCerrar, onListo, enPagina = false }) {
+  const Marco = enPagina ? EnPagina : Ventana;
   const { articulo, perfil, empresa } = useSesion();
   const [cargarCantidades, setCargarCantidades] = useState(true);
   // "Precio 1" del archivo: normalmente es el PRECIO DE COMPRA; el sistema calcula el de venta con el margen.
@@ -65,7 +66,7 @@ export default function Importar({ onCerrar, onListo }) {
   }
 
   return (
-    <Ventana titulo={`Importar ${articulo.plural.toLowerCase()} desde Excel`} onCerrar={onCerrar} ancho="max-w-4xl">
+    <Marco titulo={`Importar ${articulo.plural.toLowerCase()} desde Excel`} onCerrar={onCerrar} ancho="max-w-4xl">
       {(estado === "elegir" || estado === "leyendo") && (
         <div className="space-y-4">
           <p className="text-sm text-zinc-700">
@@ -191,7 +192,7 @@ export default function Importar({ onCerrar, onListo }) {
           <div className="flex justify-end"><button className="btn-primario" onClick={onCerrar}>Cerrar</button></div>
         </div>
       )}
-    </Ventana>
+    </Marco>
   );
 }
 

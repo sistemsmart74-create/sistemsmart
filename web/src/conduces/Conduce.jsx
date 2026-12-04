@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
-import { Enlace, ir } from "../lib/ruta";
-import { anios, fecha, nombreCalidad, numeroDoc, pct, rd } from "../lib/formato";
-import { Cargando, MensajeError, Vacio } from "../lib/ui";
+import { Enlace, ir, useRuta } from "../lib/ruta";
+import { anios, dia, diasHasta, fecha, filasTotales, isoRD, nombreCalidad, numeroDoc, pct, rd, sumarDias, totalesVenta } from "../lib/formato";
+import { Aviso, Cargando, MensajeError, Vacio } from "../lib/ui";
+import VentanaFacturar from "../finanzas/VentanaFacturar";
 import Icono from "../lib/Icono";
 import { EstadoConduce } from "./Conduces";
 import DocumentoConduce, { plantillaDe } from "./DocumentoConduce";
@@ -13,22 +14,25 @@ import { codigoCliente } from "../clientes/Clientes";
 // Detalle del conduce: imprimir la orden de búsqueda (por ubicación), marcar como buscado,
 // facturar o anular (libera las piezas). Cada acción revisa el permiso en la base.
 export default function Conduce({ id }) {
-  const { puede, empresa, articulo, campo } = useSesion();
+  const { puede, empresa, articulo, campo, opciones } = useSesion();
   const catalogo = useCatalogo();
   const [d, setD] = useState(null);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState("");
+  const [facturar, setFacturar] = useState(false);
+  const { params } = useRuta();
 
   async function cargar() {
     try {
       const c = await q(db.from("vista_conduces").select("*").eq("id", id).maybeSingle());
       if (!c) return setD({ noExiste: true });
-      const [lineas, cliente] = await Promise.all([
+      const [lineas, cliente, cambios] = await Promise.all([
         q(db.from("conduce_lineas").select("*").eq("conduce_id", id).order("id")),
         q(db.from("clientes").select("*").eq("id", c.cliente_id).maybeSingle()),
+        q(db.from("vista_conduce_cambios").select("*").eq("conduce_id", id).order("en", { ascending: false })),
       ]);
       const piezas = lineas.length ? await q(db.from("piezas").select("id, referencia, nombre, codigo_alterno, marca_id, modelo_id, anio_desde, anio_hasta, ubicacion, calidad").in("id", lineas.map((l) => l.pieza_id))) : [];
-      setD({ c, cliente, lineas: lineas.map((l) => ({ ...l, ...piezas.find((p) => p.id === l.pieza_id), id: l.id })) });
+      setD({ c, cliente, cambios, lineas: lineas.map((l) => ({ ...l, ...piezas.find((p) => p.id === l.pieza_id), id: l.id })) });
     } catch (e) { setError(e.message); }
   }
   useEffect(() => { cargar(); }, [id]);
@@ -48,11 +52,6 @@ export default function Conduce({ id }) {
         setOcupado(tipo);
         await q(db.rpc("conduce_preparar", { p_conduce: id }));
         await cargar();
-      } else if (tipo === "facturar") {
-        if (!confirm(`¿Facturar el conduce ${numeroDoc("C", c.numero)} por ${rd(c.total)}? Las piezas salen del inventario.`)) return;
-        setOcupado(tipo);
-        const f = await q(db.rpc("conduce_facturar", { p_conduce: id }));
-        ir(`/facturas/${f.id}`);
       } else if (tipo === "anular") {
         const motivo = prompt("Motivo de la anulación (las piezas vuelven a estar disponibles):");
         if (motivo == null) return;
@@ -80,13 +79,25 @@ export default function Conduce({ id }) {
           {c.estado === "retenido" && puede("preparar") && (
             <button className="btn-secundario" onClick={() => accion("preparar")} disabled={!!ocupado}><Icono nombre="caja" />{ocupado === "preparar" ? "Guardando…" : "Marcar como buscado"}</button>
           )}
+          {abierto && puede("editar_conduces") && (
+            <button className="btn-secundario" onClick={() => ir(`/conduces/${id}/editar`)} disabled={!!ocupado}><Icono nombre="lapiz" />Editar</button>
+          )}
           {abierto && puede("facturar") && (
-            <button className="btn-primario" onClick={() => accion("facturar")} disabled={!!ocupado}>{ocupado === "facturar" ? "Facturando…" : "Facturar"}</button>
+            <button className="btn-primario" onClick={() => setFacturar(true)} disabled={!!ocupado}>Facturar</button>
           )}
           {c.factura_id && <button className="btn-primario" onClick={() => ir(`/facturas/${c.factura_id}`)}>Ver factura {numeroDoc("F", c.factura_numero)}</button>}
           {abierto && puede("conduces") && <button className="btn-fantasma ml-auto text-error" onClick={() => accion("anular")} disabled={!!ocupado}>Anular conduce</button>}
         </div>
         <MensajeError>{error}</MensajeError>
+        {params.get("nuevo") && abierto && (
+          <Aviso tono="ok" titulo={`Conduce ${numeroDoc("C", c.numero)} creado: las piezas quedaron RETENIDAS`}>
+            Se apartaron {c.piezas} unidad{c.piezas === 1 ? "" : "es"} ({c.lineas} artículo{c.lineas === 1 ? "" : "s"}) para {c.cliente_nombre}.
+            Ya no se pueden vender en otro conduce hasta que este se facture o se anule.
+          </Aviso>
+        )}
+        {params.get("editado") && <Aviso tono="ok" titulo="Cambios guardados">{d.cambios[0]?.detalle}</Aviso>}
+        {cliente?.cerrado && abierto && <Aviso tono="error" icono="bloqueo" titulo="El cliente está CERRADO">{cliente.cerrado_motivo}. No se puede facturar hasta que finanzas lo reabra.</Aviso>}
+        {abierto && <AvisoRetencion c={c} dias={empresa.dias_retencion ?? 3} />}
         {c.estado === "anulado" && c.motivo_anulacion && <p className="mb-4 rounded-md bg-zinc-100 px-3 py-2 text-sm">Anulado: {c.motivo_anulacion}</p>}
 
         <section className="tarjeta mb-4 grid gap-4 p-4 sm:grid-cols-3">
@@ -118,18 +129,59 @@ export default function Conduce({ id }) {
               ))}
             </tbody>
             <tfoot className="text-sm">
-              <tr className="border-t border-borde"><td colSpan={6} className="px-4 pt-2.5 text-right text-suave">Subtotal</td><td className="num px-4 pt-2.5">{rd(c.subtotal)}</td></tr>
-              {Number(c.descuento) > 0 && <tr><td colSpan={6} className="px-4 text-right text-suave">Descuento ({pct(c.descuento)})</td><td className="num px-4">− {rd(c.subtotal - c.total)}</td></tr>}
-              <tr className="font-semibold"><td colSpan={6} className="px-4 pb-2.5 text-right">Total</td><td className="num px-4 pb-2.5">{rd(c.total)}</td></tr>
+              {filasTotales(totalesVenta(c.subtotal, c.descuento, opciones, d.cliente), c.descuento).map((x, i, a) => (
+                <tr key={x.texto} className={`${i === 0 ? "border-t border-borde" : ""} ${x.fuerte ? "font-semibold" : x.nota ? "text-xs text-suave" : ""}`}>
+                  <td colSpan={6} className={`px-4 text-right ${x.fuerte ? "" : "text-suave"} ${i === 0 ? "pt-2.5" : ""} ${i === a.length - 1 ? "pb-2.5" : ""}`}>{x.texto}</td>
+                  <td className={`num px-4 ${i === 0 ? "pt-2.5" : ""} ${i === a.length - 1 ? "pb-2.5" : ""}`}>{x.valor < 0 ? `− ${rd(-x.valor)}` : rd(x.valor)}</td>
+                </tr>
+              ))}
             </tfoot>
           </table>
         </section>
+
+        {d.cambios.length > 0 && (
+          <section className="tarjeta mt-4">
+            <h2 className="border-b border-borde px-4 py-3 font-medium">Cambios del conduce</h2>
+            <ul className="divide-y divide-borde text-sm">
+              {d.cambios.map((x) => (
+                <li key={x.id} className="flex flex-wrap gap-x-4 px-4 py-2.5">
+                  <span className="whitespace-nowrap text-suave">{fecha(x.en)} · {x.usuario_nombre ?? "—"}</span>
+                  <span className="flex-1">{x.detalle}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
+
+      {facturar && <VentanaFacturar c={c} onCerrar={() => setFacturar(false)} onListo={(f) => ir(`/facturas/${f.id}?nuevo=1`)} />}
 
       {/* Lo que se imprime: el conduce según la plantilla de la empresa (Configuración) */}
       <div className="solo-imprimir">
         <DocumentoConduce c={c} cliente={cliente} lineas={lineas} empresa={empresa} plantilla={plantillaDe(empresa, campo)} campo={campo} articulo={articulo} />
       </div>
     </>
+  );
+}
+
+/** Cuánto tiempo quedan retenidas las piezas (días de retención de la empresa) y aviso si ya venció. */
+export function vencimientoRetencion(c, dias) {
+  const vence = sumarDias(isoRD(c.creado_en), dias);
+  return { vence, faltan: diasHasta(vence) };
+}
+
+function AvisoRetencion({ c, dias }) {
+  const { vence, faltan } = vencimientoRetencion(c, dias);
+  if (faltan < 0) {
+    return (
+      <Aviso tono="error" titulo={`La retención venció hace ${-faltan} día${faltan === -1 ? "" : "s"} (${dia(vence)})`}>
+        Las {c.piezas} unidades siguen apartadas: facture el conduce o anúlelo para liberarlas.
+      </Aviso>
+    );
+  }
+  return (
+    <Aviso tono={faltan <= 1 ? "aviso" : "info"} icono="candado" titulo={`${c.piezas} unidad${c.piezas === 1 ? "" : "es"} retenida${c.piezas === 1 ? "" : "s"} para este cliente`}>
+      La retención vence el {dia(vence)} ({faltan === 0 ? "hoy" : faltan === 1 ? "mañana" : `en ${faltan} días`}). Mientras tanto no se venden en otro conduce.
+    </Aviso>
   );
 }

@@ -3,11 +3,15 @@
   "version": "1.0.0",
   "description": "AlmacenSmart: inventario, conduces y facturas (multiempresa)",
   "scripts": {
-    "probar": "node scripts/probar_local.mjs"
+    "probar": "node scripts/probar_local.mjs && node scripts/probar_ecf.mjs"
   },
   "type": "module",
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.1"
+    "@electric-sql/pglite": "^0.6.1",
+    "@supabase/supabase-js": "^2.120.0",
+    "@xmldom/xmldom": "^0.9.12",
+    "node-forge": "^1.4.4",
+    "xml-crypto": "^6.4.0"
   },
   "private": true
 }

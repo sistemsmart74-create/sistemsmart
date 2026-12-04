@@ -11,3 +11,7 @@ __pycache__/
 # Los datos de los clientes (inventarios en Excel) no se suben al repo
 *.xlsx
 
+
+# Certificados digitales (e-CF): nunca al repositorio
+*.p12
+*.pfx

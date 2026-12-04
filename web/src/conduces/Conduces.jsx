@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { Enlace, ir } from "../lib/ruta";
-import { fecha, numeroDoc, rd } from "../lib/formato";
+import { dia, fecha, numeroDoc, rd, totales } from "../lib/formato";
+import { vencimientoRetencion } from "./Conduce";
 import { Cargando, MensajeError, Titulo, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
 
@@ -20,7 +21,7 @@ export function EstadoConduce({ estado }) {
 }
 
 export default function Conduces() {
-  const { puede } = useSesion();
+  const { puede, empresa, opciones } = useSesion();
   const [estado, setEstado] = useState("abiertos");
   const [filas, setFilas] = useState(null);
   const [error, setError] = useState("");
@@ -54,6 +55,7 @@ export default function Conduces() {
               {["Conduce", "Fecha", "Cliente", "Artículos", "Registró"].map((t) => <th key={t} className="rotulo px-4 py-2.5">{t}</th>)}
               <th className="rotulo px-4 py-2.5 text-right">Total</th>
               <th className="rotulo px-4 py-2.5">Estado</th>
+              <th className="rotulo px-4 py-2.5">Retención</th>
               <th className="rotulo px-4 py-2.5">Factura</th>
             </tr></thead>
             <tbody>
@@ -64,8 +66,13 @@ export default function Conduces() {
                   <td className="px-4 py-2.5">{c.cliente_nombre}</td>
                   <td className="px-4 py-2.5 tabular-nums">{c.lineas} <span className="text-suave">({c.piezas} unid.)</span></td>
                   <td className="px-4 py-2.5">{c.creado_nombre}</td>
-                  <td className="num px-4 py-2.5">{rd(c.total)}</td>
+                  <td className="num px-4 py-2.5">{rd(totales(c.subtotal, c.descuento, opciones).total)}</td>
                   <td className="px-4 py-2.5"><EstadoConduce estado={c.estado} /></td>
+                  <td className="whitespace-nowrap px-4 py-2.5">{["retenido", "preparado"].includes(c.estado) ? (() => {
+                    const { vence, faltan } = vencimientoRetencion(c, empresa.dias_retencion ?? 3);
+                    return faltan < 0 ? <span className="rounded bg-red-50 px-2 py-0.5 text-xs font-medium text-error">Vencida {dia(vence)}</span>
+                      : <span className={faltan <= 1 ? "text-aviso" : "text-suave"}>Hasta {dia(vence)}</span>;
+                  })() : "—"}</td>
                   <td className="px-4 py-2.5">{c.factura_id ? <Enlace a={`/facturas/${c.factura_id}`} className="font-mono underline underline-offset-4">{numeroDoc("F", c.factura_numero)}</Enlace> : "—"}</td>
                 </tr>
               ))}

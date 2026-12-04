@@ -1,6 +1,7 @@
-// PDF de la factura (constancia de entrega, sin valor fiscal). Se arma con los datos COPIADOS en la
+// PDF de la factura (con su NCF / e-CF si lo tiene; si no, constancia de entrega). Se arma con los datos COPIADOS en la
 // factura (empresa, cliente y líneas), así siempre sale igual que cuando se emitió.
-import { numeroDoc } from "../lib/formato";
+import { NOMBRE_COMPROBANTE, dia, filasTotales, numeroDoc, totalesDe } from "../lib/formato";
+import { timbreDe } from "../finanzas/timbre";
 
 const dinero = (n) => `RD$ ${Number(n ?? 0).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fechaCorta = (d) => new Date(d).toLocaleString("es-DO", { timeZone: "America/Santo_Domingo", day: "2-digit", month: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" });
@@ -31,13 +32,22 @@ export async function pdfFactura(f, lineas) {
   doc.setFont("helvetica", "normal").setFontSize(9);
   [e.rnc && `RNC: ${e.rnc}`, e.direccion, [e.telefono && `Tel.: ${e.telefono}`, e.whatsapp && `WhatsApp: ${e.whatsapp}`].filter(Boolean).join("  ·  "), e.correo]
     .filter(Boolean).forEach((t, i) => doc.text(t, x, y + 8 + i * 4.2));
-  doc.setFont("helvetica", "bold").setFontSize(16).text("FACTURA", ancho - 15, y + 3, { align: "right" });
-  doc.setFontSize(12).text(numeroDoc("F", f.numero), ancho - 15, y + 10, { align: "right" });
+  const titulo = (f.tipo_comprobante ? NOMBRE_COMPROBANTE[f.tipo_comprobante] ?? "Factura" : "Factura").toUpperCase();
+  doc.setFont("helvetica", "bold").setFontSize(f.ncf ? 12 : 16).text(titulo, ancho - 15, y + 3, { align: "right" });
+  let yd = y + 10;
+  if (f.ncf) {
+    doc.setFontSize(12).text(`${f.tipo_comprobante?.startsWith("E") ? "e-NCF" : "NCF"}: ${f.ncf}`, ancho - 15, yd, { align: "right" }); yd += 5;
+    if (f.ncf_vence) { doc.setFont("helvetica", "normal").setFontSize(9).text(`Válido hasta ${dia(f.ncf_vence)}`, ancho - 15, yd, { align: "right" }); yd += 4.5; }
+    doc.setFont("helvetica", "normal").setFontSize(9).text(`Factura ${numeroDoc("F", f.numero)}`, ancho - 15, yd, { align: "right" }); yd += 4.5;
+  } else {
+    doc.setFontSize(12).text(numeroDoc("F", f.numero), ancho - 15, yd, { align: "right" }); yd += 5;
+  }
   doc.setFont("helvetica", "normal").setFontSize(9)
-    .text(`Conduce ${numeroDoc("C", f.conduce_numero)}`, ancho - 15, y + 15, { align: "right" })
-    .text(fechaCorta(f.fecha), ancho - 15, y + 19.5, { align: "right" });
-  if (f.anulada) doc.setTextColor(185, 28, 28).setFont("helvetica", "bold").text("ANULADA", ancho - 15, y + 24.5, { align: "right" }).setTextColor(0);
-  y += 30;
+    .text(`Conduce ${numeroDoc("C", f.conduce_numero)}`, ancho - 15, yd, { align: "right" })
+    .text(fechaCorta(f.fecha), ancho - 15, yd + 4.5, { align: "right" })
+    .text(f.condicion === "credito" ? `Crédito · vence ${dia(f.vence)}` : "Contado", ancho - 15, yd + 9, { align: "right" });
+  if (f.anulada) doc.setTextColor(185, 28, 28).setFont("helvetica", "bold").text("ANULADA", ancho - 15, yd + 14, { align: "right" }).setTextColor(0);
+  y = Math.max(y + 34, yd + 19);
 
   // Cliente
   doc.setDrawColor(200).line(15, y, ancho - 15, y);
@@ -67,15 +77,28 @@ export async function pdfFactura(f, lineas) {
     doc.text(t, ancho - 55, y, { align: "right" }).text(v, ancho - 15, y, { align: "right" });
     y += negrita ? 6 : 5;
   };
-  fila("Subtotal", dinero(f.subtotal));
-  if (Number(f.descuento_monto) > 0) fila(`Descuento (${Number(f.descuento_pct)} %)`, `- ${dinero(f.descuento_monto)}`);
-  fila("TOTAL", dinero(f.total), true);
+  for (const x of filasTotales(totalesDe(f), f.descuento_pct)) {
+    fila(x.fuerte ? "TOTAL" : x.texto, x.valor < 0 ? `- ${dinero(-x.valor)}` : dinero(x.valor), x.fuerte);
+  }
 
   doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(90)
     .text(`Registró el conduce: ${f.registrado_nombre ?? "—"}   ·   Facturó: ${f.facturado_nombre ?? "—"}`, 15, y + 2);
   y += 8;
   if (e.pie_factura) { doc.text(doc.splitTextToSize(e.pie_factura, ancho - 30), 15, y); y += 8; }
   doc.setTextColor(0);
+
+  // e-CF firmado: QR de consulta en la DGII, código de seguridad y fecha de firma (antes del recibido conforme).
+  const t = await timbreDe(f);
+  if (t) {
+    const yq = Math.max(y + 2, 190);
+    doc.addImage(t.qr, "PNG", 15, yq, 26, 26);
+    doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(40)
+      .text(`Código de seguridad: ${t.codigo}`, 45, yq + 9)
+      .text(`Fecha de firma digital: ${t.fechaFirma}`, 45, yq + 14);
+    doc.setFontSize(7.5).setTextColor(120).text("Escanee el código para verificar este comprobante en la DGII.", 45, yq + 19);
+    doc.setTextColor(0);
+    y = yq + 28;
+  }
 
   // Recibido conforme: firma y sello
   y = Math.max(y + 6, 225);
@@ -87,6 +110,6 @@ export async function pdfFactura(f, lineas) {
     .text("Fecha: ____ / ____ / ________", 19, y + 31)
     .text("Firma y sello", ancho - 60, y + 31, { align: "center" });
   doc.line(ancho - 90, y + 26, ancho - 30, y + 26);
-  doc.setFontSize(7.5).setTextColor(120).text("Documento sin valor fiscal.", ancho / 2, 272, { align: "center" });
+  if (!f.ncf) doc.setFontSize(7.5).setTextColor(120).text("Documento sin valor fiscal.", ancho / 2, 272, { align: "center" });
   return doc;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { db, q } from "./lib/conexion";
-import { CAMPOS_BASE } from "./lib/sesion";
+import { CAMPOS_BASE, OPCIONES_BASE } from "./lib/sesion";
 import { Campo, Cargando, MensajeError, Titulo } from "./lib/ui";
 import Icono from "./lib/Icono";
 import { NuevoUsuario } from "./usuarios/Usuarios";
@@ -52,6 +52,7 @@ export default function Plataforma() {
         {empresa && (
           <div className="space-y-4">
             <AdminEmpresa empresa={empresa} />
+            <ConfigOpciones key={`o${empresa.id}`} empresa={empresa} onGuardado={cargar} />
             <ConfigCampos key={empresa.id} empresa={empresa} onGuardado={cargar} />
           </div>
         )}
@@ -109,6 +110,72 @@ function ConfigCampos({ empresa, onGuardado }) {
         {estado && <span className="text-sm text-ok">{estado}</span>}
         <MensajeError>{error}</MensajeError>
         <button className="btn-primario" onClick={guardar}>Guardar campos</button>
+      </div>
+    </section>
+  );
+}
+
+/** Fiscal y módulos: hay empresas pequeñas sin registrar y otras registradas en la DGII. */
+function ConfigOpciones({ empresa, onGuardado }) {
+  const [o, setO] = useState(() => ({ ...OPCIONES_BASE, ...(empresa.opciones ?? {}) }));
+  const [estado, setEstado] = useState("");
+  const [error, setError] = useState("");
+  const poner = (cambio) => { setO((v) => ({ ...v, ...cambio })); setEstado(""); };
+
+  async function guardar() {
+    setError("");
+    try {
+      await q(db.rpc("plataforma_opciones", { p_empresa: empresa.id, p_opciones: { ...o, itbis_tasa: Number(o.itbis_tasa) } }));
+      setEstado("Guardado."); onGuardado();
+    } catch (e) { setError(e.message); }
+  }
+
+  const Interruptor = ({ k, titulo, desc, disabled }) => (
+    <label className={`flex items-start justify-between gap-4 py-3 ${disabled ? "opacity-50" : ""}`}>
+      <span><span className="block text-sm font-medium">{titulo}</span><span className="block text-xs text-suave">{desc}</span></span>
+      <input type="checkbox" role="switch" className="mt-1 size-4 accent-zinc-900" checked={!!o[k]} disabled={disabled}
+             onChange={(e) => poner({ [k]: e.target.checked })} />
+    </label>
+  );
+
+  return (
+    <section className="tarjeta p-5">
+      <h2 className="font-semibold">Impuestos, comprobantes y módulos de {empresa.nombre}</h2>
+      <p className="mb-3 text-sm text-suave">La empresa no puede cambiarlo. Actívelo cuando la empresa esté registrada en la DGII.</p>
+      <div className="divide-y divide-borde">
+        <Interruptor k="itbis" titulo="Cobra ITBIS" desc="Las facturas llevan ITBIS y el buscador muestra el precio con y sin ITBIS." />
+        {o.itbis && (
+          <div className="grid gap-4 py-3 sm:grid-cols-2">
+            <Campo etiqueta="Tasa del ITBIS (%)">
+              <input className="campo tabular-nums" value={o.itbis_tasa} inputMode="decimal" onChange={(e) => poner({ itbis_tasa: e.target.value })} />
+            </Campo>
+            <Campo etiqueta="El precio de la pieza…">
+              <select className="campo" value={o.precio_incluye_itbis ? "si" : "no"} onChange={(e) => poner({ precio_incluye_itbis: e.target.value === "si" })}>
+                <option value="no">No trae el ITBIS (se suma al facturar)</option>
+                <option value="si">Ya trae el ITBIS incluido</option>
+              </select>
+            </Campo>
+          </div>
+        )}
+        <div className="py-3">
+          <div className="text-sm font-medium">Comprobantes fiscales</div>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Comprobantes fiscales">
+            {[["ninguno", "Sin comprobantes", "La factura es constancia de entrega"],
+              ["tradicional", "NCF tradicional", "B01, B02, B04, B14, B15"],
+              ["electronico", "Electrónico (e-CF)", "E31, E32, E34… (necesita proveedor autorizado)"]].map(([v, t, d]) => (
+              <button key={v} type="button" role="radio" aria-checked={o.comprobantes === v} onClick={() => poner({ comprobantes: v })}
+                className={`rounded-md border p-3 text-left text-sm ${o.comprobantes === v ? "border-zinc-900 ring-1 ring-zinc-900" : "border-borde hover:bg-zinc-50"}`}>
+                <div className="font-medium">{t}</div><div className="text-xs text-suave">{d}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+        <Interruptor k="proforma" titulo="Proformas (cotizaciones)" desc="Cotizar sin retener piezas y convertir la proforma en conduce." />
+      </div>
+      <div className="mt-4 flex items-center justify-end gap-3">
+        {estado && <span className="text-sm text-ok">{estado}</span>}
+        <MensajeError>{error}</MensajeError>
+        <button className="btn-primario" onClick={guardar}>Guardar opciones</button>
       </div>
     </section>
   );

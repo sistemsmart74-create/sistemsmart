@@ -2,12 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { Enlace, ir, useRuta } from "../lib/ruta";
-import { anios, nombreCalidad, rd } from "../lib/formato";
+import { anios, nombreCalidad, preciosItbis, rd } from "../lib/formato";
 import { Cargando, Disponible, MensajeError, Insignia, Titulo, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
-import FormPieza from "./FormPieza";
-import Importar from "./Importar";
-import { exportarInventario } from "./exportarInventario";
 import { CAMPOS_FILTRO as CAMPOS, PanelFiltros, filtrosRpc } from "./filtros";
 
 // Una barra por dato; las que se llenan se combinan. Los filtros quedan en la dirección
@@ -21,15 +18,11 @@ function leerFiltros(params) {
 }
 
 export default function Buscador() {
-  const { puede, campo, articulo, empresa } = useSesion();
+  const { articulo } = useSesion();
   const { params } = useRuta();
   const [f, setF] = useState(() => leerFiltros(params));
   const [res, setRes] = useState(null);
   const [error, setError] = useState("");
-  const [nueva, setNueva] = useState(false);
-  const [importar, setImportar] = useState(false);
-  const [exportando, setExportando] = useState(false);
-  const [recarga, setRecarga] = useState(0);
   const turno = useRef(0);
 
   // Buscar al escribir (pausa corta) y guardar los filtros en la dirección.
@@ -51,24 +44,11 @@ export default function Buscador() {
       }
     }, 220);
     return () => clearTimeout(t);
-  }, [f, recarga]);
-
-  async function exportar() {
-    setExportando(true); setError("");
-    try { await exportarInventario({ filtros: filtrosRpc(f), empresa, conCostos: puede("costos") }); }
-    catch (e) { setError(`No se pudo exportar: ${e.message}`); }
-    finally { setExportando(false); }
-  }
+  }, [f]);
 
   return (
     <>
-      <Titulo antetitulo="Inventario" acciones={<>
-        <button className="btn-secundario" onClick={exportar} disabled={exportando}>
-          <Icono nombre="descargar" />{exportando ? "Exportando…" : "Exportar a Excel"}
-        </button>
-        {puede("editar_piezas") && <button className="btn-secundario" onClick={() => setImportar(true)}><Icono nombre="subir" />Importar</button>}
-        {puede("editar_piezas") && <button className="btn-primario" onClick={() => setNueva(true)}><Icono nombre="mas" />Agregar {articulo.singular.toLowerCase()}</button>}
-      </>}>
+      <Titulo antetitulo="Inventario">
         Buscar {articulo.plural.toLowerCase()}
       </Titulo>
 
@@ -78,15 +58,13 @@ export default function Buscador() {
 
       <MensajeError>{error}</MensajeError>
       {!res ? <Cargando /> : <Resultados filas={res} />}
-
-      {nueva && <FormPieza onCerrar={() => setNueva(false)} onGuardado={(id) => ir(`/inventario/pieza/${id}`)} />}
-      {importar && <Importar onCerrar={() => setImportar(false)} onListo={() => setRecarga((n) => n + 1)} />}
     </>
   );
 }
 
 function Resultados({ filas }) {
-  const { campo, articulo } = useSesion();
+  const { campo, articulo, opciones } = useSesion();
+  const conItbis = !!preciosItbis(1, opciones);
   const ver = (k) => campo(k).activo;
   const columnas = [
     ["ref", "Referencia", true],
@@ -113,7 +91,10 @@ function Resultados({ filas }) {
           <tr className="border-b border-borde bg-zinc-50 text-left">
             {columnas.map(([k, t]) => <th key={k} className="rotulo px-4 py-2.5">{t}</th>)}
             <th className="rotulo px-4 py-2.5 text-right">Disponible</th>
-            <th className="rotulo px-4 py-2.5 text-right">Precio</th>
+            {conItbis ? <>
+              <th className="rotulo px-4 py-2.5 text-right">Sin ITBIS</th>
+              <th className="rotulo px-4 py-2.5 text-right">Con ITBIS</th>
+            </> : <th className="rotulo px-4 py-2.5 text-right">Precio</th>}
           </tr>
         </thead>
         <tbody>
@@ -130,8 +111,11 @@ function Resultados({ filas }) {
               {ver("anio") && <td className="px-4 py-2.5 tabular-nums">{anios(p.anio_desde, p.anio_hasta)}</td>}
               {ver("calidad") && <td className="px-4 py-2.5">{p.calidad ? <Insignia tono="contorno">{nombreCalidad(p.calidad)}</Insignia> : <span className="text-suave">—</span>}</td>}
               {ver("ubicacion") && <td className="px-4 py-2.5 font-medium">{p.ubicacion ?? "—"}</td>}
-              <td className="px-4 py-2.5 text-right"><Disponible n={p.disponible} /></td>
-              <td className="num px-4 py-2.5 font-medium">{p.precio > 0 ? rd(p.precio) : <span className="text-suave">Sin precio</span>}</td>
+              <td className="px-4 py-2.5 text-right"><Disponible n={p.disponible} />{p.retenido > 0 && <div className="mt-0.5 whitespace-nowrap text-xs text-aviso">{p.retenido} retenida{p.retenido === 1 ? "" : "s"}</div>}</td>
+              {conItbis ? <>
+                <td className="num whitespace-nowrap px-4 py-2.5 text-suave">{p.precio > 0 ? rd(preciosItbis(p.precio, opciones).sin) : "—"}</td>
+                <td className="num whitespace-nowrap px-4 py-2.5 font-medium">{p.precio > 0 ? rd(preciosItbis(p.precio, opciones).con) : <span className="text-suave">Sin precio</span>}</td>
+              </> : <td className="num px-4 py-2.5 font-medium">{p.precio > 0 ? rd(p.precio) : <span className="text-suave">Sin precio</span>}</td>}
             </tr>
           ))}
         </tbody>
@@ -149,8 +133,10 @@ function Resultados({ filas }) {
                   <div className="text-sm text-suave">{[marcaModelo(p), ver("anio") && anios(p.anio_desde, p.anio_hasta)].filter(Boolean).join(" · ")}</div>
                 </div>
                 <div className="shrink-0 text-right">
-                  <div className="font-medium tabular-nums">{p.precio > 0 ? rd(p.precio) : "Sin precio"}</div>
+                  <div className="font-medium tabular-nums">{p.precio > 0 ? rd(conItbis ? preciosItbis(p.precio, opciones).con : p.precio) : "Sin precio"}</div>
+                  {conItbis && p.precio > 0 && <div className="text-xs text-suave tabular-nums">{rd(preciosItbis(p.precio, opciones).sin)} sin ITBIS</div>}
                   <div className="mt-1"><Disponible n={p.disponible} /></div>
+                  {p.retenido > 0 && <div className="text-xs text-aviso">{p.retenido} retenida{p.retenido === 1 ? "" : "s"}</div>}
                 </div>
               </div>
               <div className="mt-1.5 flex items-center gap-2 text-sm">

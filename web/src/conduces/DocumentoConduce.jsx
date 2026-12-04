@@ -1,6 +1,7 @@
 // Conduce impreso según la PLANTILLA de la empresa (empresas.plantilla_conduce): cada empresa
 // decide qué columnas y qué datos salen. Se usa al imprimir y en la vista previa de Configuración.
-import { anios, fecha, nombreCalidad, numeroDoc, pct, rd } from "../lib/formato";
+import { anios, fecha, filasTotales, nombreCalidad, numeroDoc, rd, totalesVenta } from "../lib/formato";
+import { OPCIONES_BASE } from "../lib/sesion";
 
 export const PLANTILLA_BASE = {
   codigo_alterno: false, marca: true, modelo: true, anio: true, calidad: true, ubicacion: true,
@@ -96,9 +97,11 @@ export default function DocumentoConduce({ c, cliente, lineas, empresa, plantill
       </table>
       {p.precios && (
         <div className="mt-2 ml-auto w-60 space-y-0.5">
-          <div className="flex justify-between"><span>Subtotal</span><span className="tabular-nums">{rd(c.subtotal)}</span></div>
-          {Number(c.descuento) > 0 && <div className="flex justify-between"><span>Descuento ({pct(c.descuento)})</span><span className="tabular-nums">− {rd(c.subtotal - c.total)}</span></div>}
-          <div className="flex justify-between border-t border-black font-bold"><span>Total</span><span className="tabular-nums">{rd(c.total)}</span></div>
+          {filasTotales(totalesVenta(c.subtotal, c.descuento, { ...OPCIONES_BASE, ...(empresa?.opciones ?? {}) }, cliente), c.descuento).map((x) => (
+            <div key={x.texto} className={`flex justify-between ${x.fuerte ? "border-t border-black font-bold" : x.nota ? "text-[10px]" : ""}`}>
+              <span>{x.texto}</span><span className="tabular-nums">{x.valor < 0 ? `− ${rd(-x.valor)}` : rd(x.valor)}</span>
+            </div>
+          ))}
         </div>
       )}
       <div className="mt-2 text-[10px]">{lineas.length} {articulo.plural.toLowerCase()} · {lineas.reduce((s, l) => s + Number(l.cantidad), 0)} unidades</div>

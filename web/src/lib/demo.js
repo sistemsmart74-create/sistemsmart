@@ -101,6 +101,9 @@ async function correr(sql, params = []) {
     // Como Supabase: bigint y numeric llegan como número.
     const numericas = (r.fields ?? []).filter((f) => f.dataTypeID === 20 || f.dataTypeID === 1700).map((f) => f.name);
     for (const fila of r.rows) for (const c of numericas) if (fila[c] != null) fila[c] = Number(fila[c]);
+    // Como Supabase: una columna date llega como "AAAA-MM-DD" (no como fecha con hora).
+    const fechas = (r.fields ?? []).filter((f) => f.dataTypeID === 1082).map((f) => f.name);
+    for (const fila of r.rows) for (const c of fechas) if (fila[c] instanceof Date) fila[c] = fila[c].toISOString().slice(0, 10);
     return { data: r.rows, error: null };
   } catch (e) {
     return { data: null, error: { message: e.message } };
@@ -123,6 +126,13 @@ class Consulta {
   delete() { this.accion = "delete"; return this; }
   eq(c, v) { this.filtros.push([c, "=", v]); return this; }
   in(c, v) { this.filtros.push([c, "in", v]); return this; }
+  neq(c, v) { this.filtros.push([c, "<>", v]); return this; }
+  gt(c, v) { this.filtros.push([c, ">", v]); return this; }
+  gte(c, v) { this.filtros.push([c, ">=", v]); return this; }
+  lt(c, v) { this.filtros.push([c, "<", v]); return this; }
+  lte(c, v) { this.filtros.push([c, "<=", v]); return this; }
+  is(c, v) { this.filtros.push([c, "=", v]); return this; }            // .is("col", null) → col is null
+  ilike(c, v) { this.filtros.push([c, "ilike", v]); return this; }
   order(c, { ascending = true } = {}) { this.orden.push(`${id_(c)} ${ascending ? "asc" : "desc"}`); return this; }
   limit(n) { this.lim = n; return this; }
   range(desde, hasta) { this.desde = desde; this.lim = hasta - desde + 1; return this; }
@@ -135,7 +145,7 @@ class Consulta {
     // Se arma en el orden en que aparece en el SQL: los números de parámetro deben coincidir.
     const where = () => this.filtros.length
       ? " where " + this.filtros.map(([c, op, v]) =>
-          op === "in" ? `${id_(c)} = any(${val(v)})` : v === null ? `${id_(c)} is null` : `${id_(c)} = ${val(v)}`).join(" and ")
+          op === "in" ? `${id_(c)} = any(${val(v)})` : v === null ? `${id_(c)} is ${op === "<>" ? "not " : ""}null` : `${id_(c)} ${op} ${val(v)}`).join(" and ")
       : "";
     const ret = this.devolver ? " returning *" : "";
     if (this.accion === "select") {

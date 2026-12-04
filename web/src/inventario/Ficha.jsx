@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { useCatalogo } from "../lib/catalogo";
-import { TIPOS_MOVIMIENTO, anios, fecha, nombreCalidad, numeroDoc, pct, rd } from "../lib/formato";
+import { MOTIVOS_DEVOLUCION, TIPOS_MOVIMIENTO, anios, fecha, nombreCalidad, numeroDoc, pct, rd, preciosItbis } from "../lib/formato";
+import { Enlace } from "../lib/ruta";
+import { VentanaEtiqueta } from "./Etiqueta";
 import { Campo, Cargando, MensajeError, Insignia, Vacio, Ventana } from "../lib/ui";
 import Icono from "../lib/Icono";
 import FormPieza from "./FormPieza";
@@ -10,26 +12,28 @@ import FormPieza from "./FormPieza";
 // Ficha interna de la pieza: datos, cantidades, en qué conduce está retenida, a quién se
 // vendió, kardex, costo/margen (permiso 'costos') e historial de cambios (admin).
 export default function Ficha({ id }) {
-  const { perfil, puede, campo, articulo } = useSesion();
+  const { perfil, puede, campo, articulo, opciones } = useSesion();
   const ver = (k) => campo(k).activo;
   const catalogo = useCatalogo();
   const [d, setD] = useState(null);
   const [error, setError] = useState("");
   const [editar, setEditar] = useState(false);
   const [costear, setCostear] = useState(false);
+  const [etiqueta, setEtiqueta] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
       const pieza = await q(db.from("piezas").select("*").eq("id", id).maybeSingle());
       if (!pieza) return setD({ pieza: null });
-      const [retenciones, ventas, movimientos, costo, historial] = await Promise.all([
+      const [retenciones, ventas, movimientos, costo, historial, devoluciones] = await Promise.all([
         q(db.from("vista_retenciones").select("*").eq("pieza_id", id).order("creado_en")),
         q(db.from("vista_ventas_pieza").select("*").eq("pieza_id", id).order("fecha", { ascending: false }).limit(50)),
         q(db.from("movimientos").select("*").eq("pieza_id", id).order("fecha", { ascending: false }).order("id", { ascending: false }).limit(50)),
         puede("costos") ? q(db.from("piezas_costos").select("*").eq("pieza_id", id).maybeSingle()) : undefined,
         perfil.es_admin ? q(db.from("historial").select("*").eq("registro_id", id).in("tabla", ["piezas", "piezas_costos"]).order("en", { ascending: false }).order("id", { ascending: false }).limit(50)) : null,
+        q(db.from("vista_devoluciones_pieza").select("*").eq("pieza_id", id).order("fecha", { ascending: false }).limit(50)),
       ]);
-      setD({ pieza, retenciones, ventas, movimientos, costo, historial });
+      setD({ pieza, retenciones, ventas, movimientos, costo, historial, devoluciones });
     } catch (e) {
       setError(e.message);
     }
@@ -76,12 +80,18 @@ export default function Ficha({ id }) {
                 </div>
               )}
             </div>
-            {puedeEditar && <button className="btn-secundario" onClick={() => setEditar(true)}><Icono nombre="lapiz" />Editar</button>}
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-secundario" onClick={() => setEtiqueta(true)}><Icono nombre="etiqueta" />Imprimir etiqueta</button>
+              {puedeEditar && <button className="btn-secundario" onClick={() => setEditar(true)}><Icono nombre="lapiz" />Editar</button>}
+            </div>
           </div>
 
           <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-borde pt-5 text-sm sm:grid-cols-4">
             {ver("ubicacion") && <Dato t={campo("ubicacion").nombre}><span className="inline-flex items-center gap-1 text-base font-semibold"><Icono nombre="ubicacion" className="size-4 text-suave" />{p.ubicacion ?? "Sin ubicación"}</span></Dato>}
-            <Dato t="Precio"><span className="text-base font-semibold tabular-nums">{p.precio > 0 ? rd(p.precio) : "Sin precio"}</span></Dato>
+            {preciosItbis(p.precio, opciones) && p.precio > 0 ? <>
+              <Dato t="Precio sin ITBIS"><span className="text-base font-semibold tabular-nums">{rd(preciosItbis(p.precio, opciones).sin)}</span></Dato>
+              <Dato t={`Con ITBIS (${preciosItbis(p.precio, opciones).tasa} %)`}><span className="text-base font-semibold tabular-nums">{rd(preciosItbis(p.precio, opciones).con)}</span></Dato>
+            </> : <Dato t="Precio"><span className="text-base font-semibold tabular-nums">{p.precio > 0 ? rd(p.precio) : "Sin precio"}</span></Dato>}
             {ver("codigo_alterno") && <Dato t={campo("codigo_alterno").nombre}><span className="font-mono">{p.codigo_alterno ?? "—"}</span></Dato>}
             <Dato t="Stock mínimo">{p.stock_minimo}</Dato>
             {p.notas && <Dato t="Notas" className="col-span-2 sm:col-span-4">{p.notas}</Dato>}
@@ -126,6 +136,16 @@ export default function Ficha({ id }) {
       </div>
 
       <div className="mt-4">
+        <Tabla titulo={`Devoluciones${d.devoluciones.length ? ` · ${d.devoluciones.filter((x) => !x.anulada).reduce((s, x) => s + x.cantidad, 0)} unidad(es)` : ""}`} vacio="Nadie la ha devuelto."
+          columnas={["Devolución", "Fecha", "Cliente", "Cant.", "Por qué la devolvieron", "Inventario"]} filas={d.devoluciones}
+          fila={(x) => [<Enlace a={`/ventas/devoluciones/${x.devolucion_id}`} className={`font-mono underline underline-offset-4 ${x.anulada ? "line-through text-suave" : ""}`}>{numeroDoc("D", x.numero)}</Enlace>,
+                        fecha(x.fecha), <>{x.cliente_nombre}<div className="font-mono text-xs text-suave">{numeroDoc("F", x.factura_numero)}</div></>,
+                        <span className="tabular-nums">{x.cantidad}</span>,
+                        <><b className="font-medium">{MOTIVOS_DEVOLUCION[x.motivo]}</b><div className="text-xs text-suave">{x.detalle}</div>{x.anulada && <div className="text-xs text-error">Anulada</div>}</>,
+                        x.reingresa ? "Volvió" : <span className="text-aviso">Dañada</span>]} />
+      </div>
+
+      <div className="mt-4">
         <Tabla titulo="Movimientos (kardex)" vacio="Sin movimientos."
           columnas={["Fecha", "Movimiento", "Existencia", "Retenido", "Quién", "Detalle"]} filas={d.movimientos}
           fila={(m) => [fecha(m.fecha), TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo,
@@ -145,6 +165,7 @@ export default function Ficha({ id }) {
       )}
 
       {editar && <FormPieza pieza={p} onCerrar={() => setEditar(false)} onGuardado={cargar} />}
+      {etiqueta && <VentanaEtiqueta pieza={p} marca={marca} modelo={modelo?.nombre} onCerrar={() => setEtiqueta(false)} />}
       {costear && <CostoMargen pieza={p} costo={d.costo} onCerrar={() => setCostear(false)} onGuardado={cargar} />}
     </>
   );

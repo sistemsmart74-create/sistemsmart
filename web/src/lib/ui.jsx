@@ -64,6 +64,9 @@ export function Insignia({ children, tono = "gris" }) {
     gris: "bg-zinc-100 text-zinc-700",
     oscuro: "bg-zinc-800 text-white",
     contorno: "border border-zinc-300 text-zinc-700",
+    ok: "bg-green-50 text-ok",
+    aviso: "bg-amber-50 text-aviso",
+    error: "bg-red-50 text-error",
   };
   return <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium ${tonos[tono]}`}>{children}</span>;
 }
@@ -86,4 +89,70 @@ export function Ventana({ titulo, onCerrar, children, ancho = "max-w-2xl" }) {
       </div>
     </div>
   );
+}
+
+/** Una página que antes era ventana (agregar, importar): mismo contenido, en una tarjeta. */
+export function EnPagina({ titulo, children, ancho = "max-w-3xl" }) {
+  return (
+    <div className={`mx-auto ${ancho}`}>
+      <h1 className="mb-4 text-2xl font-semibold tracking-tight">{titulo}</h1>
+      <section className="tarjeta p-5">{children}</section>
+    </div>
+  );
+}
+
+/** Botones redondos para filtrar una lista (uno activo). opciones: [[valor, texto], …] */
+export function Pildoras({ opciones, valor, onCambiar }) {
+  return (
+    <div className="mb-4 flex flex-wrap gap-1.5">
+      {opciones.map(([v, t]) => (
+        <button key={v} onClick={() => onCambiar(v)}
+          className={`rounded-full px-3 py-1 text-sm ${valor === v ? "bg-zinc-900 text-white" : "bg-superficie text-zinc-700 ring-1 ring-borde hover:bg-zinc-50"}`}>{t}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Cifra grande con su nombre (resúmenes y reportes). */
+export function Metrica({ titulo, valor, detalle, tono = "", children }) {
+  return (
+    <div className="tarjeta p-4">
+      <div className="rotulo">{titulo}</div>
+      <div className={`mt-1 text-2xl font-semibold tabular-nums ${tono}`}>{valor}</div>
+      {detalle && <div className="mt-0.5 text-xs text-suave">{detalle}</div>}
+      {children}
+    </div>
+  );
+}
+
+/** Aviso en un recuadro: tono "ok" (verde), "aviso" (ámbar), "error" (rojo) o "info" (gris). */
+export function Aviso({ tono = "info", icono, titulo, children, acciones }) {
+  const tonos = {
+    ok: "border-green-200 bg-green-50 text-green-900",
+    aviso: "border-amber-200 bg-amber-50 text-amber-900",
+    error: "border-red-200 bg-red-50 text-red-900",
+    info: "border-borde bg-zinc-50 text-tinta",
+  };
+  return (
+    <div className={`mb-4 flex flex-wrap items-start gap-3 rounded-md border px-4 py-3 text-sm ${tonos[tono]}`} role={tono === "error" ? "alert" : "status"}>
+      <Icono nombre={icono ?? (tono === "ok" ? "ok" : "aviso")} className="mt-0.5 size-4 shrink-0" />
+      <div className="min-w-0 flex-1">
+        {titulo && <div className="font-semibold">{titulo}</div>}
+        {children}
+      </div>
+      {acciones && <div className="flex flex-wrap gap-2">{acciones}</div>}
+    </div>
+  );
+}
+
+/** Estado de pago de una factura (vista_facturas.estado_pago). */
+export const ESTADOS_PAGO = {
+  pagada: { texto: "Pagada", clase: "bg-green-50 text-ok" },
+  pendiente: { texto: "Pendiente", clase: "bg-amber-50 text-aviso" },
+  vencida: { texto: "Vencida", clase: "bg-red-50 text-error" },
+  anulada: { texto: "Anulada", clase: "bg-zinc-100 text-zinc-500 line-through" },
+};
+export function EstadoPago({ estado, dias }) {
+  const e = ESTADOS_PAGO[estado];
+  return <span className={`whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium ${e?.clase}`}>{e?.texto ?? estado}{estado === "vencida" && dias ? ` · ${dias} d` : ""}</span>;
 }
