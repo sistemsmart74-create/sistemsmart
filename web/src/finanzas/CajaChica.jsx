@@ -26,7 +26,7 @@ export function CajaChica() {
       setError("");
       const [cajas, mov] = await Promise.all([
         q(db.from("cajas_chicas").select("*").order("id", { ascending: false })),
-        q(db.from("cajas_chicas_movimientos").select("*").order("fecha desc, id desc").limit(50)),
+        q(db.from("cajas_chicas_movimientos").select("*").order("fecha", { ascending: false }).order("id", { ascending: false }).limit(50)),
       ]);
       setCajas(cajas);
       setMovimientos(mov);
