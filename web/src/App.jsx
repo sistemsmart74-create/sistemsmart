@@ -31,6 +31,7 @@ import { Cuenta, Cuentas, Gastos, NuevoGasto } from "./finanzas/Gastos";
 import { CuentasPorPagar } from "./finanzas/CuentasPorPagar";
 import { PagoProveedor } from "./finanzas/PagoProveedor";
 import { CajaChica } from "./finanzas/CajaChica";
+import { Conciliacion } from "./finanzas/Conciliacion";
 import { Apertura, Balanza, BalanceGeneral, CatalogoCuentas, Cierre, Diario, EstadoResultados, Mayor, NuevoAsiento } from "./contabilidad/Contabilidad";
 
 // Rutas: [patrón, página]. Cada opción del menú (lib/menu.js) es una de estas páginas.
@@ -83,6 +84,7 @@ const RUTAS = [
   [/^\/finanzas\/cuentas-por-pagar$/, () => <CuentasPorPagar />],
   [/^\/finanzas\/pagos-proveedores\/nuevo$/, () => <PagoProveedor />],
   [/^\/finanzas\/caja-chica$/, () => <CajaChica />],
+  [/^\/finanzas\/conciliacion$/, () => <Conciliacion />],
   [/^\/finanzas\/reportes$/, () => <Reportes />],
   ...[
     [/^\/contabilidad(\/diario)?$/, () => <Diario />],
