@@ -158,6 +158,12 @@ select cliente_nota_agregar((select id from clientes where codigo = 2), 'inciden
 update piezas set ubicacion = 'TRAMO A-01' where referencia = '52119-0K010-G';   -- (sin cambio: no deja historial)
 update piezas set precio = 12900 where referencia = '52119-0K010-G';             -- deja rastro en el historial
 
+-- Caja chica: abrir una caja con monto inicial de 5,000 y registrar 3 gastos de ejemplo
+select caja_chica_abrir(5000);
+select caja_chica_egreso((select id from cajas_chicas where estado = 'abierta'), 'Suministros', 'Papel A4 y tintas de impresora', 450);
+select caja_chica_egreso((select id from cajas_chicas where estado = 'abierta'), 'Comida', 'Almuerzo para el equipo', 325);
+select caja_chica_egreso((select id from cajas_chicas where estado = 'abierta'), 'Transporte', 'Pasajes para repartos varios', 200);
+
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
 -- La primera factura a crédito es de hace 45 días: queda vencida (aviso en Finanzas).
