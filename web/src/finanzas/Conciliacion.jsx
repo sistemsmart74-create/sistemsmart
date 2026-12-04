@@ -9,21 +9,23 @@ export function Conciliacion() {
   const [cuentas, setCuentas] = useState([]);
   const [conciliacion, setConciliacion] = useState(null);
   const [items, setItems] = useState([]);
-  const [form, setForm] = useState({ cuenta_id: "", saldo_banco: "", periodo: "" });
+  const [form, setForm] = useState({ cuenta_id: "", saldo_banco: "", fecha_desde: "", fecha_hasta: "" });
   const [error, setError] = useState("");
   const [exito, setExito] = useState("");
   const [cargando, setCargando] = useState(false);
 
   useEffect(() => {
     cargarCuentas();
-    inicializarPeriodo();
+    inicializarFechas();
   }, []);
 
-  function inicializarPeriodo() {
+  function inicializarFechas() {
     const hoy = new Date();
-    const ano = hoy.getFullYear();
-    const mes = String(hoy.getMonth() + 1).padStart(2, "0");
-    setForm((x) => ({ ...x, periodo: `${ano}-${mes}` }));
+    const ultimo_mes = new Date(hoy.getFullYear(), hoy.getMonth(), 0);
+    const primer_mes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+    const fecha_desde = primer_mes.toISOString().split('T')[0];
+    const fecha_hasta = hoy.toISOString().split('T')[0];
+    setForm((x) => ({ ...x, fecha_desde, fecha_hasta }));
   }
 
   async function cargarCuentas() {
@@ -43,12 +45,14 @@ export function Conciliacion() {
 
       if (!form.cuenta_id) throw new Error("Seleccione una cuenta");
       if (!form.saldo_banco || Number(form.saldo_banco) < 0) throw new Error("Ingrese el saldo según el banco");
-      if (!form.periodo) throw new Error("Ingrese el período");
+      if (!form.fecha_desde) throw new Error("Ingrese la fecha desde");
+      if (!form.fecha_hasta) throw new Error("Ingrese la fecha hasta");
 
       const result = await db.rpc("conciliacion_iniciar", {
         p_cuenta: Number(form.cuenta_id),
+        p_desde: form.fecha_desde,
+        p_hasta: form.fecha_hasta,
         p_saldo_banco: Number(form.saldo_banco),
-        p_periodo: form.periodo,
       });
 
       setConciliacion(result);
@@ -56,7 +60,7 @@ export function Conciliacion() {
 
       // Cargar items
       const its = await q(
-        db.from("conciliacion_items")
+        db.from("conciliaciones_items")
           .select("*")
           .eq("conciliacion_id", result.id)
           .order("fecha desc")
@@ -72,7 +76,7 @@ export function Conciliacion() {
   async function marcarItem(itemId, nuevoEstado) {
     try {
       setError("");
-      await db.rpc("conciliacion_marcar", { p_item: itemId, p_estado: nuevoEstado });
+      await db.rpc("conciliacion_marcar_aclarado", { p_item: itemId, p_estado: nuevoEstado });
       setItems((its) => its.map((i) => (i.id === itemId ? { ...i, estado: nuevoEstado } : i)));
       setExito("Item actualizado");
     } catch (e) {
@@ -137,12 +141,22 @@ export function Conciliacion() {
           </div>
 
           <div>
-            <label className="rotulo">Período</label>
+            <label className="rotulo">Desde</label>
             <input
-              type="month"
+              type="date"
               className="campo w-full"
-              value={form.periodo}
-              onChange={(e) => setForm((x) => ({ ...x, periodo: e.target.value }))}
+              value={form.fecha_desde}
+              onChange={(e) => setForm((x) => ({ ...x, fecha_desde: e.target.value }))}
+            />
+          </div>
+
+          <div>
+            <label className="rotulo">Hasta</label>
+            <input
+              type="date"
+              className="campo w-full"
+              value={form.fecha_hasta}
+              onChange={(e) => setForm((x) => ({ ...x, fecha_hasta: e.target.value }))}
             />
           </div>
 

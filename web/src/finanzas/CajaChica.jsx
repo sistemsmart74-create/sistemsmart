@@ -20,7 +20,8 @@ export function CajaChica() {
   const [cajas, setCajas] = useState(null);
   const [abierta, setAbierta] = useState(null);
   const [movimientos, setMovimientos] = useState([]);
-  const [form, setForm] = useState({ tipo: "abrir", monto: "", categoria: "", descripcion: "" });
+  const [cuentas, setCuentas] = useState([]);
+  const [form, setForm] = useState({ tipo: "abrir", monto: "", categoria: "", descripcion: "", metodo: "efectivo", cuenta: "", referencia: "" });
   const [error, setError] = useState("");
   const [exito, setExito] = useState("");
   const [cargando, setCargando] = useState(false);
@@ -32,14 +33,17 @@ export function CajaChica() {
   async function cargar() {
     try {
       setError("");
-      const [cajas, mov] = await Promise.all([
+      const [cajas, mov, ctas] = await Promise.all([
         q(db.from("cajas_chicas").select("*").order("id", { ascending: false })),
         q(db.from("cajas_chicas_movimientos").select("*").order("fecha", { ascending: false }).order("id", { ascending: false }).limit(50)),
+        q(db.from("cuentas").select("id, nombre, tipo").eq("activa", true).order("tipo, nombre")),
       ]);
       setCajas(cajas);
       setMovimientos(mov);
+      setCuentas(ctas);
       const abiertaNow = cajas.find((c) => c.estado === "abierta");
       setAbierta(abiertaNow);
+      if (ctas.length > 0) setForm((x) => ({ ...x, cuenta: String(ctas[0].id) }));
     } catch (e) {
       setError(e.message);
     }
@@ -77,9 +81,21 @@ export function CajaChica() {
         await cargar();
       } else if (form.tipo === "reponer") {
         if (!abierta) throw new Error("No hay caja chica abierta");
+        if (!form.metodo) throw new Error("Seleccione el método de reposición");
+        if (form.metodo !== "efectivo" && !form.cuenta) throw new Error("Seleccione la cuenta bancaria");
+
+        const monto_gastado = movimientos.filter((m) => m.tipo === "egreso" && m.caja_id === abierta.id).reduce((s, m) => s + Number(m.monto), 0);
+        const saldo_restante = abierta.monto_inicial - monto_gastado;
+        const monto_reposicion = Number(form.monto) || 0;
+
+        if (monto_reposicion <= 0) throw new Error("El monto de reposición debe ser mayor que cero");
+        if (monto_reposicion + saldo_restante > abierta.monto_inicial) {
+          throw new Error(`La reposición (${rd(monto_reposicion)}) + saldo restante (${rd(saldo_restante)}) no puede exceder el monto inicial (${rd(abierta.monto_inicial)})`);
+        }
+
         const result = await db.rpc("caja_chica_reponer", { p_caja: abierta.id });
         setExito(`Caja chica cerrada. Gastado: ${rd(result.gastado)}, Saldo: ${rd(result.saldo)}`);
-        setForm({ tipo: "abrir", monto: "", categoria: "", descripcion: "", categoria_custom: "" });
+        setForm({ tipo: "abrir", monto: "", categoria: "", descripcion: "", categoria_custom: "", metodo: "efectivo", cuenta: "", referencia: "" });
         await cargar();
       }
     } catch (e) {
@@ -138,6 +154,45 @@ export function CajaChica() {
               <label className="rotulo">Monto inicial</label>
               <input type="number" className="campo w-full" step="0.01" value={form.monto} onChange={(e) => setForm((x) => ({ ...x, monto: e.target.value }))} placeholder="1000.00" />
             </div>
+          )}
+
+          {form.tipo === "reponer" && (
+            <>
+              <div>
+                <label className="rotulo">Método de reposición</label>
+                <select className="campo w-full" value={form.metodo} onChange={(e) => setForm((x) => ({ ...x, metodo: e.target.value }))}>
+                  <option value="">Seleccione...</option>
+                  <option value="efectivo">Efectivo</option>
+                  <option value="cheque">Cheque</option>
+                  <option value="transferencia">Transferencia</option>
+                </select>
+              </div>
+              {form.metodo !== "efectivo" && (
+                <div>
+                  <label className="rotulo">Cuenta bancaria destino</label>
+                  <select className="campo w-full" value={form.cuenta} onChange={(e) => setForm((x) => ({ ...x, cuenta: e.target.value }))}>
+                    <option value="">Seleccione...</option>
+                    {cuentas.filter((c) => c.tipo === "banco").map((c) => (
+                      <option key={c.id} value={c.id}>{c.nombre}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="rotulo">Monto a reponer</label>
+                <input type="number" className="campo w-full" step="0.01" value={form.monto} onChange={(e) => setForm((x) => ({ ...x, monto: e.target.value }))} placeholder="0.00" />
+                <div className="mt-1 text-xs text-suave">
+                  Gastado: {rd(movimientos.filter((m) => m.tipo === "egreso" && m.caja_id === abierta?.id).reduce((s, m) => s + Number(m.monto), 0))} ·
+                  Restante: {rd(abierta ? abierta.monto_inicial - movimientos.filter((m) => m.tipo === "egreso" && m.caja_id === abierta.id).reduce((s, m) => s + Number(m.monto), 0) : 0)}
+                </div>
+              </div>
+              {form.metodo === "cheque" && (
+                <div>
+                  <label className="rotulo">Referencia cheque (opcional)</label>
+                  <input type="text" className="campo w-full" value={form.referencia} onChange={(e) => setForm((x) => ({ ...x, referencia: e.target.value }))} placeholder="Nº de cheque" />
+                </div>
+              )}
+            </>
           )}
 
           {form.tipo === "egreso" && (

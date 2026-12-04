@@ -36,7 +36,7 @@ export function PagoProveedor() {
             .eq("proveedor_id", Number(f.proveedor))
             .eq("estado", "costeada")
             .order("numero"))
-            .then(setD((x) => ({ ...x, entradas: _ })))
+            .then((entradas) => setD((x) => ({ ...x, entradas })))
             .catch((e) => setError(e.message));
         }
       }).catch((e) => setError(e.message));
