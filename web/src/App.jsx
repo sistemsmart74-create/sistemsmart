@@ -3,6 +3,7 @@ import { useRuta } from "./lib/ruta";
 import { Cargando, Vacio } from "./lib/ui";
 import Login from "./Login";
 import Encabezado from "./Encabezado";
+import Dashboard from "./Dashboard";
 import Buscador from "./inventario/Buscador";
 import Ficha from "./inventario/Ficha";
 import Catalogo from "./inventario/Catalogo";
@@ -35,7 +36,9 @@ import { Apertura, Balanza, BalanceGeneral, CatalogoCuentas, Cierre, Diario, Est
 // Rutas: [patrón, página]. Cada opción del menú (lib/menu.js) es una de estas páginas.
 // Los permisos los revisa cada página (y otra vez la base en cada rpc).
 const RUTAS = [
-  [/^\/(inventario)?$/, () => <Buscador />],
+  [/^\/dashboard$/, () => <Dashboard />],
+  [/^\/inventario$/, () => <Buscador />],
+  [/^\/$/, () => <Dashboard />],
   [/^\/inventario\/pieza\/(\d+)$/, (m) => <Ficha id={Number(m[1])} />],
   [/^\/inventario\/nueva$/, () => <AgregarPieza />],
   [/^\/inventario\/importar$/, () => <ImportarPagina />],
