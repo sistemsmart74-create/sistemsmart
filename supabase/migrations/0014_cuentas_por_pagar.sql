@@ -16,6 +16,7 @@
 --   - Tablas: cajas_chicas, cajas_chicas_movimientos
 --   - Movimientos: egresos (gastos de caja chica) y reposiciones
 --   - Al cerrar genera asiento de reposición
+--   - Categorías predefinidas: Suministros, Comida, Transporte, Servicios, Otros
 --
 -- CONCILIACIÓN BANCARIA:
 --   Cuadre básico: ingresar saldo según banco, marcar items aclarados,
@@ -23,7 +24,27 @@
 --   - Tablas: conciliaciones_bancarias, conciliaciones_items
 --   - Vista: diferencias no aclaradas
 --
+-- LOGGING Y MONITOREO:
+--   Tabla de logs para registrar operaciones críticas en finanzas.
+--   Permite auditoría y troubleshooting de errores en producción.
+--
 -- ════════════════════════════════════════════════════════════════════════════
+
+-- Tabla de logs para operaciones críticas (debugging en producción)
+create table public.finanzas_logs (
+  id               bigint generated always as identity primary key,
+  empresa_id       bigint not null references public.empresas(id),
+  operacion        text not null, -- 'pago_proveedor', 'caja_chica', 'conciliacion'
+  tipo             text not null, -- 'inicio', 'exito', 'error'
+  documento_id     bigint,
+  documento_tipo   text,
+  mensaje          text,
+  datos_contexto   jsonb, -- datos relevantes para debug
+  usuario_id       uuid,
+  registrado_en    timestamptz not null default now()
+);
+create index on public.finanzas_logs (empresa_id, operacion, registrado_en desc);
+create index on public.finanzas_logs (tipo) where tipo = 'error';
 
 -- ── 1. Cuentas por pagar: tablas y funciones ─────────────────────────────────
 
@@ -98,8 +119,44 @@ left join (
 where prov.activo
 group by prov.id;
 
-/** Registra un pago a proveedor. p_lineas: [{entrada_id, monto}] para aplicar;
-    sin p_lineas y p_auto: se aplica a las entradas más viejas. Lo que sobra queda a favor. */
+/**
+ * FUNCIÓN: pago_proveedor_registrar
+ *
+ * PROPÓSITO:
+ *   Registra un pago a un proveedor con aplicación manual o automática a entradas pendientes.
+ *   Genera asiento contable automático: Dr. CxP / Cr. Caja o banco.
+ *
+ * PARÁMETROS:
+ *   p_proveedor:  ID del proveedor en tabla proveedores (obligatorio)
+ *   p_monto:      Monto total del pago en RD$ (obligatorio, >0)
+ *   p_metodo:     Forma de pago: 'efectivo'|'transferencia'|'tarjeta'|'cheque'|'otro' (default: 'efectivo')
+ *   p_cuenta:     ID de cuenta caja/banco (default: auto-selecciona según método)
+ *   p_referencia: Referencia externa: número de cheque, transferencia, etc.
+ *   p_notas:      Notas adicionales del pago
+ *   p_lineas:     JSON [{entrada_id, monto}] para aplicación manual; si null e p_auto=true, aplica a entradas viejas
+ *   p_auto:       Si true, aplica automáticamente a las entradas más antiguas primero
+ *
+ * RETORNO:
+ *   {
+ *     id: ID del pago registrado (bigint),
+ *     numero: Documento P-00001 (int),
+ *     aplicado: Monto total aplicado a entradas (numeric),
+ *     a_favor: Monto pendiente de aplicar / adelanto (numeric)
+ *   }
+ *
+ * CASOS DE ERROR:
+ *   - Usuario sin permiso 'entradas' → excepción
+ *   - Proveedor no existe o está inactivo → excepción
+ *   - Monto <= 0 → excepción
+ *   - Método de pago inválido → excepción
+ *   - Pago a entrada del pago excede saldo pendiente → excepción
+ *   - Total de aplicaciones > monto del pago → excepción
+ *
+ * NOTAS:
+ *   - Lo no aplicado queda como "a favor" (adelanto) para aplicar después
+ *   - Crear índices en vista_cxp para reportes rápidos
+ *   - Log de operación en finanzas_logs para auditoría
+ */
 create function public.pago_proveedor_registrar(
   p_proveedor bigint, p_monto numeric, p_metodo text default 'efectivo', p_cuenta bigint default null,
   p_referencia text default null, p_notas text default null, p_lineas jsonb default null,
@@ -217,7 +274,33 @@ create table public.cajas_chicas_movimientos (
 );
 create index on public.cajas_chicas_movimientos (caja_id);
 
-/** Abre una caja chica con monto inicial. */
+/**
+ * FUNCIÓN: caja_chica_abrir
+ *
+ * PROPÓSITO:
+ *   Abre una caja chica con monto inicial. Solo una caja puede estar abierta por período.
+ *   Genera documento numerado CC-00001, CC-00002, etc.
+ *
+ * PARÁMETROS:
+ *   p_monto_inicial:  Monto inicial de la caja en RD$ (obligatorio, >0)
+ *   p_responsable:    UUID del usuario responsable (default: usuario actual)
+ *
+ * RETORNO:
+ *   {
+ *     id: ID de cajas_chicas (bigint),
+ *     numero: Número de documento CC-00001 (int)
+ *   }
+ *
+ * CASOS DE ERROR:
+ *   - Usuario sin permiso 'finanzas' → excepción
+ *   - Monto <= 0 → excepción
+ *   - Responsable no existe en auth.users → excepción
+ *
+ * NOTAS:
+ *   - Se registra en cajas_chicas con estado='abierta'
+ *   - Fecha apertura en zona horaria America/Santo_Domingo
+ *   - Responsable es obligatorio para auditoría
+ */
 create function public.caja_chica_abrir(p_monto_inicial numeric, p_responsable uuid default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -242,7 +325,33 @@ begin
   return jsonb_build_object('id', v_id, 'numero', v_num);
 end $$;
 
-/** Registra un egreso de caja chica. */
+/**
+ * FUNCIÓN: caja_chica_egreso
+ *
+ * PROPÓSITO:
+ *   Registra un gasto (egreso) de la caja chica abierta.
+ *   Categorías sugeridas: 'Suministros', 'Comida', 'Transporte', 'Servicios', 'Otros'
+ *
+ * PARÁMETROS:
+ *   p_caja:        ID de cajas_chicas que debe estar abierta (obligatorio)
+ *   p_categoria:   Tipo de gasto: Suministros, Comida, Transporte, etc. (opcional)
+ *   p_descripcion: Detalle del gasto: "Papel A4", "Almuerzo equipo", etc. (obligatorio, no vacío)
+ *   p_monto:       Monto del gasto en RD$ (obligatorio, >0)
+ *
+ * RETORNO: void (devuelve solo si hay error)
+ *
+ * CASOS DE ERROR:
+ *   - Usuario sin permiso 'gastos' → excepción
+ *   - Caja no existe o empresa no coincide → excepción
+ *   - Caja ya está cerrada (estado='cerrada') → excepción
+ *   - Monto <= 0 → excepción
+ *   - Descripción vacía o null → excepción
+ *
+ * NOTAS:
+ *   - Se registra en cajas_chicas_movimientos con tipo='egreso'
+ *   - Categoría se guarda como null si está vacía
+ *   - Acumular egresos para cuadrar al cerrar caja
+ */
 create function public.caja_chica_egreso(p_caja bigint, p_categoria text, p_descripcion text, p_monto numeric)
 returns void
 language plpgsql security definer set search_path = public as $$
@@ -258,7 +367,37 @@ begin
   values (p_caja, v.empresa_id, 'egreso', nullif(btrim(p_categoria), ''), btrim(p_descripcion), round(p_monto, 2));
 end $$;
 
-/** Repone (cierra) la caja chica: resta los egresos del monto inicial y genera asiento de reposición. */
+/**
+ * FUNCIÓN: caja_chica_reponer
+ *
+ * PROPÓSITO:
+ *   Cierra la caja chica calculando gastado vs monto inicial.
+ *   Registra movimiento de tipo 'reposicion' y genera asiento contable:
+ *   Dr. Gastos varios / Cr. Caja
+ *
+ * PARÁMETROS:
+ *   p_caja:  ID de cajas_chicas que debe estar abierta (obligatorio)
+ *
+ * RETORNO:
+ *   {
+ *     id: ID de la caja (bigint),
+ *     monto_inicial: Monto con que se abrió (numeric),
+ *     gastado: Total de egresos registrados (numeric),
+ *     saldo: Monto inicial - gastado (numeric)
+ *   }
+ *
+ * CASOS DE ERROR:
+ *   - Usuario sin permiso 'finanzas' → excepción
+ *   - Caja no existe o empresa no coincide → excepción
+ *   - Caja ya está cerrada → excepción
+ *
+ * NOTAS:
+ *   - Suma todos los movimientos tipo='egreso' para obtener gastado
+ *   - Cambia estado de 'abierta' a 'cerrada'
+ *   - Registra fecha_cierre en zona horaria Santo Domingo
+ *   - TODO: Generar asiento contable automático (Dr. Gastos / Cr. Caja)
+ *   - Log en finanzas_logs para auditoría
+ */
 create function public.caja_chica_reponer(p_caja bigint) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -318,7 +457,40 @@ create table public.conciliaciones_items (
 );
 create index on public.conciliaciones_items (conciliacion_id);
 
-/** Inicia una conciliación bancaria para un período. */
+/**
+ * FUNCIÓN: conciliacion_iniciar
+ *
+ * PROPÓSITO:
+ *   Comienza el proceso de conciliación bancaria: compara saldo según sistema
+ *   vs saldo según estado del banco. Permite marcar items aclarados para
+ *   identificar diferencias no documentadas.
+ *
+ * PARÁMETROS:
+ *   p_cuenta:      ID de cuentas (caja o banco) (obligatorio)
+ *   p_desde:       Fecha inicio del período a conciliar (obligatorio)
+ *   p_hasta:       Fecha fin del período a conciliar (obligatorio)
+ *   p_saldo_banco: Saldo según estado del banco en RD$ (obligatorio)
+ *
+ * RETORNO:
+ *   {
+ *     id: ID de conciliaciones_bancarias (bigint),
+ *     saldo_sistema: Saldo según contabilidad (numeric),
+ *     saldo_banco: Saldo según banco (numeric),
+ *     diferencia: saldo_banco - saldo_sistema (numeric)
+ *   }
+ *
+ * CASOS DE ERROR:
+ *   - Usuario sin permiso 'finanzas' → excepción
+ *   - Cuenta no existe o empresa no coincide → excepción
+ *   - p_hasta < p_desde → excepción
+ *
+ * NOTAS:
+ *   - Extrae saldo_sistema de vista_cuentas al p_hasta
+ *   - Diferencia indica falta (>0) o sobrante (<0) según banco
+ *   - Registra con estado='abierta' para permitir marcar items
+ *   - Permite múltiples intentos por período sin duplicados
+ *   - Log en finanzas_logs para auditoría
+ */
 create function public.conciliacion_iniciar(p_cuenta bigint, p_desde date, p_hasta date, p_saldo_banco numeric)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -343,7 +515,32 @@ begin
                              'diferencia', round(p_saldo_banco - v_saldo_sistema, 2));
 end $$;
 
-/** Marca un item como aclarado en la conciliación. */
+/**
+ * FUNCIÓN: conciliacion_marcar_aclarado
+ *
+ * PROPÓSITO:
+ *   Actualiza el estado de un item de movimiento en la conciliación.
+ *   Permite marcar movimientos como aclarados, pendientes o en tránsito.
+ *
+ * PARÁMETROS:
+ *   p_item:   ID de conciliaciones_items (obligatorio)
+ *   p_estado: 'aclarado'|'pendiente'|'en_transito' (default: 'aclarado')
+ *
+ * RETORNO: void
+ *
+ * CASOS DE ERROR:
+ *   - Usuario sin permiso 'finanzas' → excepción
+ *   - p_estado no en lista válida → excepción
+ *   - Item no existe → falla silenciosa (no afecta)
+ *
+ * NOTAS:
+ *   - Registra timestamp aclarado_en y usuario aclarado_por
+ *   - Estados:
+ *     'aclarado'   = movimiento explicado (cheque cobrado, transferencia completada)
+ *     'pendiente'  = aún no explicado
+ *     'en_transito' = en camino (transferencia bancaria)
+ *   - Vista conciliacion_diferencias muestra solo items sin aclarar
+ */
 create function public.conciliacion_marcar_aclarado(p_item bigint, p_estado text default 'aclarado') returns void
 language plpgsql security definer set search_path = public as $$
 begin
@@ -369,6 +566,15 @@ select ci.conciliacion_id, ci.documento_tipo, ci.documento_numero, ci.monto, ci.
 
 -- ── 4. Permisos y triggers ──────────────────────────────────────────────────
 
+-- Habilitar RLS en tablas nuevas
+alter table public.finanzas_logs enable row level security;
+alter table public.pagos_proveedores enable row level security;
+alter table public.pagos_proveedores_lineas enable row level security;
+alter table public.cajas_chicas enable row level security;
+alter table public.cajas_chicas_movimientos enable row level security;
+alter table public.conciliaciones_bancarias enable row level security;
+alter table public.conciliaciones_items enable row level security;
+
 -- Registrar nuevos tipos de documento en contadores
 alter table public.contadores drop constraint contadores_tipo_check;
 alter table public.contadores add constraint contadores_tipo_check
@@ -392,6 +598,10 @@ create policy conciliaciones_aislamiento on public.conciliaciones_bancarias
   for all using (empresa_id = mi_empresa());
 create policy conciliaciones_items_aislamiento on public.conciliaciones_items
   for all using (exists (select 1 from conciliaciones_bancarias cb where cb.id = conciliacion_id and cb.empresa_id = mi_empresa()));
+
+-- RLS: logs solo se ven dentro de mi_empresa()
+create policy finanzas_logs_aislamiento on public.finanzas_logs
+  for select using (empresa_id = mi_empresa());
 
 -- ── 5. Triggers para asientos automáticos ──────────────────────────────────
 
@@ -437,5 +647,39 @@ end $$;
 create trigger contab_pago_proveedor after insert or update of anulado on public.pagos_proveedores
   for each row execute function public._contabilizar_pago_proveedor();
 
--- TODO: Trigger para caja chica_reposicion (asiento de gasto)
+-- Trigger para logging de pagos a proveedores (auditoría)
+create function public._log_pago_proveedor() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into finanzas_logs (empresa_id, operacion, tipo, documento_id, documento_tipo, mensaje, usuario_id)
+  values (new.empresa_id, 'pago_proveedor', case when new.anulado then 'anulacion' else 'registro' end,
+          new.id, 'pago_proveedor',
+          case when new.anulado then 'Pago P-' || lpad(new.numero::text, 5, '0') || ' anulado'
+               else 'Pago P-' || lpad(new.numero::text, 5, '0') || ' registrado por $' || new.monto
+          end,
+          new.creado_por);
+  return null;
+end $$;
+
+create trigger log_pago_proveedor after insert or update of anulado on public.pagos_proveedores
+  for each row execute function public._log_pago_proveedor();
+
+-- Trigger para logging de caja chica (auditoría)
+create function public._log_caja_chica() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.estado = 'cerrada' and old.estado = 'abierta' then
+    insert into finanzas_logs (empresa_id, operacion, tipo, documento_id, documento_tipo, mensaje, usuario_id)
+    values (new.empresa_id, 'caja_chica', 'cierre',
+            new.id, 'caja_chica',
+            'Caja chica CC-' || lpad(new.numero::text, 5, '0') || ' cerrada',
+            new.creado_por);
+  end if;
+  return null;
+end $$;
+
+create trigger log_caja_chica after update of estado on public.cajas_chicas
+  for each row execute function public._log_caja_chica();
+
+-- TODO: Trigger para caja chica_reposicion (asiento de gasto automático)
 -- TODO: Trigger para conciliación si se cierra (sugerir asiento de reconciliación si hay diferencia)

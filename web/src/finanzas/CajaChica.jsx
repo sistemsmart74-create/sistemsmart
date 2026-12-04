@@ -7,6 +7,14 @@ import { Campo, Cargando, MensajeError, Titulo, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
 
 /** Gestión de caja chica. */
+const CATEGORIAS_PREDEFINIDAS = [
+  "Suministros",
+  "Comida",
+  "Transporte",
+  "Servicios",
+  "Otros"
+];
+
 export function CajaChica() {
   const { puede } = useSesion();
   const [cajas, setCajas] = useState(null);
@@ -51,24 +59,27 @@ export function CajaChica() {
         await cargar();
       } else if (form.tipo === "egreso") {
         if (!abierta) throw new Error("No hay caja chica abierta");
-        if (!form.categoria) throw new Error("Ingrese la categoría");
+        if (!form.categoria) throw new Error("Seleccione la categoría");
+        if (form.categoria === "otra" && !form.categoria_custom) throw new Error("Especifique la categoría personalizada");
         if (!form.descripcion) throw new Error("Ingrese la descripción");
         if (!form.monto || Number(form.monto) <= 0) throw new Error("Ingrese un monto mayor que cero");
 
+        const categoriaFinal = form.categoria === "otra" ? form.categoria_custom : form.categoria;
+
         await db.rpc("caja_chica_egreso", {
           p_caja: abierta.id,
-          p_categoria: form.categoria,
+          p_categoria: categoriaFinal,
           p_descripcion: form.descripcion,
           p_monto: Number(form.monto),
         });
         setExito("Egreso registrado");
-        setForm({ tipo: "abrir", monto: "", categoria: "", descripcion: "" });
+        setForm({ tipo: "abrir", monto: "", categoria: "", descripcion: "", categoria_custom: "" });
         await cargar();
       } else if (form.tipo === "reponer") {
         if (!abierta) throw new Error("No hay caja chica abierta");
         const result = await db.rpc("caja_chica_reponer", { p_caja: abierta.id });
         setExito(`Caja chica cerrada. Gastado: ${rd(result.gastado)}, Saldo: ${rd(result.saldo)}`);
-        setForm({ tipo: "abrir", monto: "", categoria: "", descripcion: "" });
+        setForm({ tipo: "abrir", monto: "", categoria: "", descripcion: "", categoria_custom: "" });
         await cargar();
       }
     } catch (e) {
@@ -133,11 +144,23 @@ export function CajaChica() {
             <>
               <div>
                 <label className="rotulo">Categoría</label>
-                <input type="text" className="campo w-full" value={form.categoria} onChange={(e) => setForm((x) => ({ ...x, categoria: e.target.value }))} placeholder="Suministros, Comida, etc." />
+                <select className="campo w-full" value={form.categoria} onChange={(e) => setForm((x) => ({ ...x, categoria: e.target.value }))}>
+                  <option value="">Seleccione...</option>
+                  {CATEGORIAS_PREDEFINIDAS.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                  <option value="otra">Otra (personalizada)</option>
+                </select>
               </div>
+              {form.categoria === "otra" && (
+                <div>
+                  <label className="rotulo">Especificar categoría</label>
+                  <input type="text" className="campo w-full" value={form.categoria_custom || ""} onChange={(e) => setForm((x) => ({ ...x, categoria_custom: e.target.value }))} placeholder="Ej: Mantenimiento, Capacitación" />
+                </div>
+              )}
               <div>
                 <label className="rotulo">Descripción</label>
-                <input type="text" className="campo w-full" value={form.descripcion} onChange={(e) => setForm((x) => ({ ...x, descripcion: e.target.value }))} placeholder="Papel, almuerzo, etc." />
+                <input type="text" className="campo w-full" value={form.descripcion} onChange={(e) => setForm((x) => ({ ...x, descripcion: e.target.value }))} placeholder="Papel A4, almuerzo del equipo, etc." />
               </div>
               <div>
                 <label className="rotulo">Monto</label>
