@@ -177,25 +177,32 @@ export function CajaChica() {
         </div>
 
         <div className="tarjeta space-y-4">
-          <h3 className="font-semibold">Movimientos recientes</h3>
+          <h3 className="font-semibold">Movimientos {abierta ? "de esta caja" : "recientes"}</h3>
           {!cajas ? (
             <Cargando />
-          ) : movimientos.length === 0 ? (
-            <Vacio icono="lista" titulo="Sin movimientos" />
           ) : (
-            <div className="max-h-96 space-y-2 overflow-y-auto text-sm">
-              {movimientos.slice(0, 20).map((m) => (
-                <div key={m.id} className="flex items-center justify-between border-b border-borde pb-2 last:border-0">
-                  <div>
-                    <div className="font-medium">{m.categoria || "Reposición"}: {m.descripcion}</div>
-                    <div className="text-xs text-suave">{fecha(m.fecha)}</div>
-                  </div>
-                  <div className={`font-semibold ${m.tipo === "egreso" ? "text-error" : "text-ok"}`}>
-                    {m.tipo === "egreso" ? "−" : "+"}{rd(m.monto)}
-                  </div>
+            (() => {
+              const movsFiltrados = abierta
+                ? movimientos.filter(m => m.caja_id === abierta.id)
+                : movimientos;
+              return movsFiltrados.length === 0 ? (
+                <Vacio icono="lista" titulo="Sin movimientos" />
+              ) : (
+                <div className="max-h-96 space-y-2 overflow-y-auto text-sm">
+                  {movsFiltrados.slice(0, 20).map((m) => (
+                    <div key={m.id} className="flex items-center justify-between border-b border-borde pb-2 last:border-0">
+                      <div>
+                        <div className="font-medium">{m.categoria || "Reposición"}: {m.descripcion}</div>
+                        <div className="text-xs text-suave">{fecha(m.fecha)}</div>
+                      </div>
+                      <div className={`font-semibold ${m.tipo === "egreso" ? "text-error" : "text-ok"}`}>
+                        {m.tipo === "egreso" ? "−" : "+"}{rd(m.monto)}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              );
+            })()
           )}
         </div>
       </div>
