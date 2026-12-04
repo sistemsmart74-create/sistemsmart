@@ -83,13 +83,21 @@ function EntrarReal() {
           currentSession: sessionData,
           expiresAt: expiresAt
         }));
-        // También guardar para restauración manual en sesion.jsx
-        localStorage.setItem('supabase.auth.token', JSON.stringify({
-          currentSession: sessionData,
-          expiresAt: expiresAt
-        }));
 
         console.log("✅ Session saved to localStorage with key:", storageKey);
+
+        // ⚠️ CRÍTICO: Restaurar la sesión en el cliente de Supabase INMEDIATAMENTE
+        // Si no lo hacemos aquí, el cliente seguirá sin sesión cuando intente hacer queries
+        try {
+          await db.auth.setSession({
+            access_token: json.access_token,
+            refresh_token: json.refresh_token
+          });
+          console.log("✅ Session restored in Supabase client");
+        } catch (setSessionError) {
+          console.error("❌ Error setting session in client:", setSessionError.message);
+        }
+
         console.log("🔄 Redirecting to dashboard...");
         ir("/dashboard", { reemplazar: true });
       }

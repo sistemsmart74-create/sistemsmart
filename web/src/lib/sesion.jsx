@@ -49,35 +49,20 @@ export function ProveedorSesion({ children }) {
 
   useEffect(() => {
     async function restaurarSesion() {
-      // Primero, intentar leer desde localStorage (donde Login.jsx la guardó)
-      const savedSession = localStorage.getItem('supabase.auth.token');
-      if (savedSession) {
-        try {
-          const sessionData = JSON.parse(savedSession);
-          if (sessionData.currentSession?.user) {
-            console.log("📋 Sesión restaurada desde localStorage");
-            // Restaurar la sesión en el cliente de Supabase para que use el token
-            await db.auth.setSession(sessionData.currentSession);
-            cargar(sessionData.currentSession);
-            return; // No hacer nada más si se restauró desde localStorage
-          }
-        } catch (e) {
-          console.warn("⚠️ No se pudo parsear sesión de localStorage:", e.message);
-        }
-      }
-
-      // Si no hay sesión guardada, intentar obtener desde Supabase
+      // El cliente de Supabase ya restauró la sesión automáticamente del localStorage
+      // (porque se configuró con persistSession: true).
+      // Solo necesitamos obtenerla.
       try {
         const { data } = await db.auth.getSession();
         if (data.session) {
-          console.log("📋 Sesión obtenida desde Supabase");
+          console.log("📋 Sesión obtenida desde cliente de Supabase");
           cargar(data.session);
         } else {
-          console.log("⚠️ No hay sesión ni en localStorage ni en Supabase");
+          console.log("⚠️ No hay sesión en el cliente de Supabase");
           cargar(null);
         }
       } catch (e) {
-        console.warn("⚠️ Error al obtener sesión de Supabase:", e.message);
+        console.warn("⚠️ Error al obtener sesión:", e.message);
         cargar(null);
       }
     }
