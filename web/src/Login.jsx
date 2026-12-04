@@ -76,7 +76,14 @@ function EntrarReal() {
           user: json.user
         };
 
-        // Guardar en localStorage con la clave que ProveedorSesion espera
+        // Guardar en localStorage con la clave que el cliente de Supabase espera
+        const projectId = supabaseUrl.split("//")[1].split(".")[0]; // Extrae "nkfflpbozdtgyhdyeaxt" de la URL
+        const storageKey = `sb-${projectId}-auth-token`;
+        localStorage.setItem(storageKey, JSON.stringify({
+          currentSession: sessionData,
+          expiresAt: expiresAt
+        }));
+        // También guardar para restauración manual en sesion.jsx
         localStorage.setItem('supabase.auth.token', JSON.stringify({
           currentSession: sessionData,
           expiresAt: expiresAt
