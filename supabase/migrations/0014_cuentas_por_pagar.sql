@@ -495,7 +495,7 @@ create function public.conciliacion_iniciar(p_cuenta bigint, p_desde date, p_has
 returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
-  v_emp bigint := mi_empresa(); v_id bigint; v_saldo_sistema numeric; c cuentas%rowtype;
+  v_emp bigint := mi_empresa(); v_id bigint; v_saldo_sistema numeric; c cuentas%rowtype; p record;
 begin
   if v_emp is null or not tengo_permiso('finanzas') then
     raise exception 'No tiene permiso para hacer conciliaciones';
@@ -505,14 +505,30 @@ begin
   if p_hasta < p_desde then raise exception 'Las fechas están invertidas'; end if;
 
   -- Calcular saldo según sistema en la cuenta al p_hasta
-  v_saldo_sistema := (select saldo from vista_cuentas where id = p_cuenta);
+  v_saldo_sistema := coalesce((select saldo from vista_cuentas where id = p_cuenta), 0);
 
   insert into conciliaciones_bancarias (empresa_id, cuenta_id, periodo_desde, periodo_hasta, saldo_sistema, saldo_banco)
-  values (v_emp, p_cuenta, p_desde, p_hasta, v_saldo_sistema, round(p_saldo_banco, 2))
+  values (v_emp, p_cuenta, p_desde, p_hasta, v_saldo_sistema, round(coalesce(p_saldo_banco, 0), 2))
   returning id into v_id;
 
-  return jsonb_build_object('id', v_id, 'saldo_sistema', v_saldo_sistema, 'saldo_banco', round(p_saldo_banco, 2),
-                             'diferencia', round(p_saldo_banco - v_saldo_sistema, 2));
+  -- Cargar movimientos de cobros en el período
+  for p in select id, numero, monto, fecha from pagos where empresa_id = v_emp and cuenta_id = c.id
+                 and (fecha at time zone 'America/Santo_Domingo')::date between p_desde and p_hasta
+  loop
+    insert into conciliaciones_items (conciliacion_id, documento_tipo, documento_numero, monto, fecha)
+    values (v_id, 'cobro', 'R-' || lpad(p.numero::text, 5, '0'), p.monto, (p.fecha at time zone 'America/Santo_Domingo')::date);
+  end loop;
+
+  -- Cargar movimientos de gastos en el período
+  for p in select id, numero, monto, fecha from gastos where empresa_id = v_emp and cuenta_id = c.id
+                 and (fecha at time zone 'America/Santo_Domingo')::date between p_desde and p_hasta
+  loop
+    insert into conciliaciones_items (conciliacion_id, documento_tipo, documento_numero, monto, fecha)
+    values (v_id, 'gasto', 'G-' || lpad(p.numero::text, 5, '0'), p.monto, (p.fecha at time zone 'America/Santo_Domingo')::date);
+  end loop;
+
+  return jsonb_build_object('id', v_id, 'saldo_sistema', v_saldo_sistema, 'saldo_banco', round(coalesce(p_saldo_banco, 0), 2),
+                             'diferencia', round(coalesce(p_saldo_banco, 0) - v_saldo_sistema, 2));
 end $$;
 
 /**

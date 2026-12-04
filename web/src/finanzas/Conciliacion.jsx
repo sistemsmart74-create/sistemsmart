@@ -86,9 +86,11 @@ export function Conciliacion() {
 
   if (!puede("finanzas")) return <Vacio titulo="No tiene permiso para conciliaciones" />;
 
-  const diferencia = conciliacion ? (conciliacion.saldo_banco || 0) - conciliacion.saldo_sistema : 0;
+  const saldo_banco = conciliacion?.saldo_banco ?? 0;
+  const saldo_sistema = conciliacion?.saldo_sistema ?? 0;
+  const diferencia = conciliacion ? Number(saldo_banco) - Number(saldo_sistema) : 0;
   const itemsPendientes = items.filter((i) => i.estado !== "aclarado");
-  const montoPendiente = itemsPendientes.reduce((s, i) => s + Number(i.monto), 0);
+  const montoPendiente = itemsPendientes.reduce((s, i) => s + Number(i.monto || 0), 0);
 
   return (
     <>
