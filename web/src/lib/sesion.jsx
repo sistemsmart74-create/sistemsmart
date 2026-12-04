@@ -56,6 +56,8 @@ export function ProveedorSesion({ children }) {
           const sessionData = JSON.parse(savedSession);
           if (sessionData.currentSession?.user) {
             console.log("📋 Sesión restaurada desde localStorage");
+            // Restaurar la sesión en el cliente de Supabase para que use el token
+            await db.auth.setSession(sessionData.currentSession);
             cargar(sessionData.currentSession);
             return; // No hacer nada más si se restauró desde localStorage
           }
