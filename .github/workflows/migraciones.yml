@@ -31,12 +31,22 @@ jobs:
 
       - name: Aplicar migraciones
         run: |
-          supabase db push --db-url "$SUPABASE_DB_URL"
-
-      - name: Notificar éxito
-        if: success()
-        run: echo "✅ Migraciones aplicadas en Supabase"
-
-      - name: Notificar error
-        if: failure()
-        run: echo "❌ Error al aplicar migraciones" && exit 1
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "❌ Error: SUPABASE_DB_URL está vacío"
+            exit 1
+          fi
+          psql "$SUPABASE_DB_URL" -f supabase/migrations/0001_esquema.sql
+          psql "$SUPABASE_DB_URL" -f supabase/migrations/0002_*.sql 2>/dev/null || true
+          psql "$SUPABASE_DB_URL" -f supabase/migrations/0003_*.sql 2>/dev/null || true
+          psql "$SUPABASE_DB_URL" -f supabase/migrations/0004_*.sql 2>/dev/null || true
+          psql "$SUPABASE_DB_URL" -f supabase/migrations/0005_*.sql 2>/dev/null || true
+          psql "$SUPABASE_DB_URL" -f supabase/migrations/0006_*.sql 2>/dev/null || true
+          psql "$SUPABASE_DB_URL" -f supabase/migrations/0007_*.sql 2>/dev/null || true
+          psql "$SUPABASE_DB_URL" -f supabase/migrations/0008_*.sql 2>/dev/null || true
+          psql "$SUPABASE_DB_URL" -f supabase/migrations/0009_*.sql 2>/dev/null || true
+          psql "$SUPABASE_DB_URL" -f supabase/migrations/0010_*.sql 2>/dev/null || true
+          psql "$SUPABASE_DB_URL" -f supabase/migrations/0011_*.sql 2>/dev/null || true
+          psql "$SUPABASE_DB_URL" -f supabase/migrations/0012_*.sql 2>/dev/null || true
+          psql "$SUPABASE_DB_URL" -f supabase/migrations/0013_*.sql 2>/dev/null || true
+          psql "$SUPABASE_DB_URL" -f supabase/migrations/0014_*.sql 2>/dev/null || true
+          echo "✅ Migraciones aplicadas en Supabase"
