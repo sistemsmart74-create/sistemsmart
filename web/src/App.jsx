@@ -36,8 +36,9 @@ import { Apertura, Balanza, BalanceGeneral, CatalogoCuentas, Cierre, Diario, Est
 // Rutas: [patrón, página]. Cada opción del menú (lib/menu.js) es una de estas páginas.
 // Los permisos los revisa cada página (y otra vez la base en cada rpc).
 const RUTAS = [
+  [/^\/$/, () => <Dashboard />],
   [/^\/dashboard$/, () => <Dashboard />],
-  [/^\/(inventario)?$/, () => <Dashboard />],
+  [/^\/inventario$/, () => <Buscador />],
   [/^\/inventario\/pieza\/(\d+)$/, (m) => <Ficha id={Number(m[1])} />],
   [/^\/inventario\/nueva$/, () => <AgregarPieza />],
   [/^\/inventario\/importar$/, () => <ImportarPagina />],
@@ -110,7 +111,10 @@ export default function App() {
   const { camino } = useRuta();
 
   if (cargando) return <div className="mx-auto max-w-6xl px-4"><Cargando texto="Preparando el sistema…" /></div>;
-  if (!perfil && !plataforma) return <Login />;
+
+  // Permitir acceso si hay perfil/plataforma O si hay un token en localStorage (aún cargando perfil)
+  const tieneToken = localStorage.getItem('supabase.auth.token') !== null;
+  if (!perfil && !plataforma && !tieneToken) return <Login />;
 
   let pagina = <Vacio titulo="Esta página no existe">Use el menú de arriba.</Vacio>;
   if (plataforma) pagina = <Plataforma />;

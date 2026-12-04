@@ -33,9 +33,64 @@ function EntrarReal() {
     e.preventDefault();
     setEnviando(true); setError("");
     const email = `${f.usuario.trim().toLowerCase()}@${f.empresa.trim().toLowerCase()}.local`;
-    const { error } = await db.auth.signInWithPassword({ email, password: f.clave });
-    if (error) setError(/invalid/i.test(error.message) ? "Empresa, usuario o contraseña incorrectos." : textoError(error.message));
-    else ir("/dashboard", { reemplazar: true });
+
+    try {
+      // Llamada directa a Supabase en lugar de usar db.auth.signInWithPassword
+      // porque el cliente de Supabase tiene problemas con la autenticación
+      const supabaseUrl = "https://nkfflpbozdtgyhdyeaxt.supabase.co";
+      const anonKey = "sb_publishable_1UdSrqBjJ1npySobLM99dA_w6qRxqS9";
+
+      const response = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': anonKey
+        },
+        body: JSON.stringify({
+          email: email,
+          password: f.clave
+        })
+      });
+
+      const json = await response.json();
+
+      console.log("📡 Response status:", response.status);
+      console.log("📦 Response body:", json);
+
+      if (!response.ok || !json.access_token) {
+        console.error("❌ Auth failed:", json);
+        setError("Empresa, usuario o contraseña incorrectos.");
+      } else {
+        console.log("✅ Auth successful, token obtained");
+        console.log("🔑 Token:", json.access_token.substring(0, 30) + "...");
+        console.log("👤 User ID:", json.user?.id);
+
+        // Guardar la sesión en localStorage con el formato que Supabase espera
+        const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+        const sessionData = {
+          access_token: json.access_token,
+          refresh_token: json.refresh_token,
+          expires_in: 3600,
+          expires_at: expiresAt,
+          token_type: "bearer",
+          user: json.user
+        };
+
+        // Guardar en localStorage con la clave que el cliente JS de Supabase espera
+        const projectId = supabaseUrl.split("//")[1].split(".")[0]; // Extrae "nkfflpbozdtgyhdyeaxt" de la URL
+        const storageKey = `sb-${projectId}-auth-token`;
+        localStorage.setItem(storageKey, JSON.stringify({
+          currentSession: sessionData,
+          expiresAt: expiresAt
+        }));
+
+        console.log("✅ Session saved to localStorage with key:", storageKey);
+        console.log("🔄 Redirecting to dashboard...");
+        ir("/dashboard", { reemplazar: true });
+      }
+    } catch (err) {
+      setError(textoError(err.message));
+    }
     setEnviando(false);
   }
 
@@ -65,9 +120,8 @@ function EntrarDemo() {
 
   async function entrar(id) {
     setEntrando(id);
-    await db.preparar();            // carga la base de ejemplo la primera vez (unos segundos)
-    ir("/dashboard", { reemplazar: true });   // cada quien empieza en Dashboard
-    await db.auth.entrarDemo(id);
+    await db.auth.entrarDemo(id);   // establecer la sesión
+    ir("/dashboard", { reemplazar: true });   // redirigir
   }
 
   return (

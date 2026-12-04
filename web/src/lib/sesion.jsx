@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { db, q } from "./conexion";
+import { db, q, MODO_DEMO } from "./conexion";
 
 const Contexto = createContext(null);
 
@@ -26,18 +26,67 @@ export function ProveedorSesion({ children }) {
     setSesionActual(sesion);
     if (!sesion) return setEstado({ cargando: false, perfil: null, empresa: null, plataforma: false });
     try {
+      console.log("👤 Cargando perfil para usuario:", sesion.user.id);
       const perfil = await q(db.from("usuarios").select("*").eq("user_id", sesion.user.id).maybeSingle());
+      console.log("✅ Perfil cargado:", perfil);
+
+      // En MODO_DEMO: si no encontró el usuario pero hay sesión, es un usuario "fantasma" de una sesión anterior
+      // Limpiar localStorage y volver al Login
+      if (!perfil && MODO_DEMO) {
+        console.warn("⚠️ Usuario no encontrado en MODO_DEMO, limpiando sesión anterior");
+        localStorage.clear();
+        return setEstado({ cargando: false, perfil: null, empresa: null, plataforma: false });
+      }
+
       const empresa = perfil ? await q(db.from("empresas").select("*").eq("id", perfil.empresa_id).maybeSingle()) : null;
       const plataforma = perfil ? false : await q(db.rpc("es_plataforma"));
       setEstado({ cargando: false, perfil, empresa, plataforma: !!plataforma });
-    } catch {
+    } catch (e) {
+      console.error("❌ Error al cargar sesión:", e.message);
       setEstado({ cargando: false, perfil: null, empresa: null, plataforma: false });
     }
   }
 
   useEffect(() => {
-    db.auth.getSession().then(({ data }) => cargar(data.session));
-    const { data } = db.auth.onAuthStateChange((_e, s) => cargar(s));
+    async function restaurarSesion() {
+      // Primero, intentar leer desde localStorage (donde Login.jsx la guardó)
+      const savedSession = localStorage.getItem('supabase.auth.token');
+      if (savedSession) {
+        try {
+          const sessionData = JSON.parse(savedSession);
+          if (sessionData.currentSession?.user) {
+            console.log("📋 Sesión restaurada desde localStorage");
+            cargar(sessionData.currentSession);
+            return; // No hacer nada más si se restauró desde localStorage
+          }
+        } catch (e) {
+          console.warn("⚠️ No se pudo parsear sesión de localStorage:", e.message);
+        }
+      }
+
+      // Si no hay sesión guardada, intentar obtener desde Supabase
+      try {
+        const { data } = await db.auth.getSession();
+        if (data.session) {
+          console.log("📋 Sesión obtenida desde Supabase");
+          cargar(data.session);
+        } else {
+          console.log("⚠️ No hay sesión ni en localStorage ni en Supabase");
+          cargar(null);
+        }
+      } catch (e) {
+        console.warn("⚠️ Error al obtener sesión de Supabase:", e.message);
+        cargar(null);
+      }
+    }
+
+    restaurarSesion();
+
+    // Escuchar cambios de autenticación (p.ej. logout, cambios de token)
+    const { data } = db.auth.onAuthStateChange((_e, s) => {
+      console.log("🔄 Cambio de estado de autenticación detectado");
+      cargar(s);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 

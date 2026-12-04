@@ -15,3 +15,6 @@ __pycache__/
 # Certificados digitales (e-CF): nunca al repositorio
 *.p12
 *.pfx
+
+# Local Netlify folder
+.netlify

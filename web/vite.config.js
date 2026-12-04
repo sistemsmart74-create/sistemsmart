@@ -6,7 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 // la base de datos (las mismas migraciones) corre dentro del navegador con PGlite.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  envDir: "..",
+  envDir: ".",
   optimizeDeps: { exclude: ["@electric-sql/pglite"], esbuildOptions: { target: "es2022" } },
   build: { target: "es2022" },   // conexion.js usa await en el nivel superior
   server: { fs: { allow: [".."] } },

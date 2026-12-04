@@ -14,8 +14,11 @@ function Dashboard() {
   const [topClientes, setTopClientes] = useState(null);
   const [error, setError] = useState("");
 
+  // No renderizar hasta que perfil esté disponible
+  if (!perfil) return <Cargando />;
+
   useEffect(() => {
-    const hoy = hoyRD();
+   const hoy = hoyRD();
     const [a, m] = hoy.split("-").map(Number);
     const primero = `${a}-${String(m).padStart(2, "0")}-01`;
 

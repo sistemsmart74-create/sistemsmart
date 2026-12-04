@@ -49,7 +49,7 @@ export default function Encabezado() {
         </div>
       )}
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4 sm:px-6">
-        <Enlace a="/inventario" className="flex shrink-0 items-center gap-2.5">
+        <Enlace a="/" className="flex shrink-0 items-center gap-2.5">
           {empresa?.logo_path
             ? <img src={empresa.logo_path} alt="" className="h-8 w-auto rounded bg-white p-0.5" />
             : <span className="grid size-8 place-items-center rounded bg-white/10"><Icono nombre="caja" /></span>}
@@ -82,7 +82,7 @@ export default function Encabezado() {
 
         <div className="ml-auto flex items-center gap-2 text-sm">
           <span className="hidden items-center gap-2 text-zinc-300 xl:flex">
-            <Icono nombre="usuario" />{plataforma ? "Superusuario" : perfil.nombre}
+            <Icono nombre="usuario" />{plataforma ? "Superusuario" : perfil?.nombre || "Cargando…"}
           </span>
           {!plataforma && (
             <button className="btn-fantasma text-zinc-200 hover:bg-white/10 hover:text-white lg:hidden" onClick={() => setMovil(!movil)} aria-expanded={movil}>
