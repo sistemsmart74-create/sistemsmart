@@ -37,8 +37,7 @@ import { Apertura, Balanza, BalanceGeneral, CatalogoCuentas, Cierre, Diario, Est
 // Los permisos los revisa cada página (y otra vez la base en cada rpc).
 const RUTAS = [
   [/^\/dashboard$/, () => <Dashboard />],
-  [/^\/inventario$/, () => <Buscador />],
-  [/^\/$/, () => <Dashboard />],
+  [/^\/(inventario)?$/, () => <Dashboard />],
   [/^\/inventario\/pieza\/(\d+)$/, (m) => <Ficha id={Number(m[1])} />],
   [/^\/inventario\/nueva$/, () => <AgregarPieza />],
   [/^\/inventario\/importar$/, () => <ImportarPagina />],
