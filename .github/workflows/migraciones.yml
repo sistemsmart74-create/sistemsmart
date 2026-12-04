@@ -35,18 +35,22 @@ jobs:
             echo "❌ Error: SUPABASE_DB_URL está vacío"
             exit 1
           fi
-          psql "$SUPABASE_DB_URL" -f supabase/migrations/0001_esquema.sql
-          psql "$SUPABASE_DB_URL" -f supabase/migrations/0002_*.sql 2>/dev/null || true
-          psql "$SUPABASE_DB_URL" -f supabase/migrations/0003_*.sql 2>/dev/null || true
-          psql "$SUPABASE_DB_URL" -f supabase/migrations/0004_*.sql 2>/dev/null || true
-          psql "$SUPABASE_DB_URL" -f supabase/migrations/0005_*.sql 2>/dev/null || true
-          psql "$SUPABASE_DB_URL" -f supabase/migrations/0006_*.sql 2>/dev/null || true
-          psql "$SUPABASE_DB_URL" -f supabase/migrations/0007_*.sql 2>/dev/null || true
-          psql "$SUPABASE_DB_URL" -f supabase/migrations/0008_*.sql 2>/dev/null || true
-          psql "$SUPABASE_DB_URL" -f supabase/migrations/0009_*.sql 2>/dev/null || true
-          psql "$SUPABASE_DB_URL" -f supabase/migrations/0010_*.sql 2>/dev/null || true
-          psql "$SUPABASE_DB_URL" -f supabase/migrations/0011_*.sql 2>/dev/null || true
-          psql "$SUPABASE_DB_URL" -f supabase/migrations/0012_*.sql 2>/dev/null || true
-          psql "$SUPABASE_DB_URL" -f supabase/migrations/0013_*.sql 2>/dev/null || true
-          psql "$SUPABASE_DB_URL" -f supabase/migrations/0014_*.sql 2>/dev/null || true
+          # Reemplazar puerto 5432 por 6543 (Connection Pooler)
+          DB_URL="${SUPABASE_DB_URL//:5432/:6543}"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 <<'EOF'
+          \i supabase/migrations/0001_esquema.sql
+          \i supabase/migrations/0002_*.sql
+          \i supabase/migrations/0003_*.sql
+          \i supabase/migrations/0004_*.sql
+          \i supabase/migrations/0005_*.sql
+          \i supabase/migrations/0006_*.sql
+          \i supabase/migrations/0007_*.sql
+          \i supabase/migrations/0008_*.sql
+          \i supabase/migrations/0009_*.sql
+          \i supabase/migrations/0010_*.sql
+          \i supabase/migrations/0011_*.sql
+          \i supabase/migrations/0012_*.sql
+          \i supabase/migrations/0013_*.sql
+          \i supabase/migrations/0014_*.sql
+          EOF
           echo "✅ Migraciones aplicadas en Supabase"
