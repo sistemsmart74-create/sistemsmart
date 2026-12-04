@@ -35,7 +35,7 @@ function EntrarReal() {
     const email = `${f.usuario.trim().toLowerCase()}@${f.empresa.trim().toLowerCase()}.local`;
     const { error } = await db.auth.signInWithPassword({ email, password: f.clave });
     if (error) setError(/invalid/i.test(error.message) ? "Empresa, usuario o contraseña incorrectos." : textoError(error.message));
-    else ir("/inventario", { reemplazar: true });
+    else ir("/dashboard", { reemplazar: true });
     setEnviando(false);
   }
 
@@ -66,7 +66,7 @@ function EntrarDemo() {
   async function entrar(id) {
     setEntrando(id);
     await db.preparar();            // carga la base de ejemplo la primera vez (unos segundos)
-    ir("/inventario", { reemplazar: true });   // cada quien empieza en Inventario
+    ir("/dashboard", { reemplazar: true });   // cada quien empieza en Dashboard
     await db.auth.entrarDemo(id);
   }
 
