@@ -89,10 +89,11 @@ begin
     raise exception 'El nombre de la cuenta es obligatorio';
   end if;
 
-  if p_tipo is null or p_tipo not in ('caja', 'banco') then
-    raise exception 'El tipo debe ser «caja» o «banco»';
+  if p_tipo is null or p_tipo not in ('caja', 'banco', 'otro') then
+    raise exception 'El tipo debe ser «caja», «banco» u «otro»';
   end if;
 
+  p_saldo_inicial := coalesce(p_saldo_inicial, 0);
   if p_saldo_inicial < 0 then
     raise exception 'El saldo inicial no puede ser negativo';
   end if;

@@ -222,7 +222,7 @@ function FormCuenta({ cuenta, onCerrar, onListo }) {
     if (!f.nombre.trim()) return setError("Escriba el nombre de la cuenta.");
     try {
       if (cuenta) await q(db.from("cuentas").update({ nombre: f.nombre.trim(), tipo: f.tipo, numero: f.numero.trim() || null, activa: f.activa }).eq("id", cuenta.id));
-      else await q(db.from("cuentas").insert({ nombre: f.nombre.trim(), tipo: f.tipo, numero: f.numero.trim() || null, saldo_inicial: Number(f.saldo_inicial) || 0 }));
+      else await q(db.rpc("cuenta_crear", { p_nombre: f.nombre.trim(), p_tipo: f.tipo, p_numero: f.numero.trim() || null, p_saldo_inicial: Number(f.saldo_inicial) || 0 }));
       onListo(); onCerrar();
     } catch (err) { setError(err.message); }
   }

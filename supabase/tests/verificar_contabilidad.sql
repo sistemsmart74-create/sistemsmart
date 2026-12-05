@@ -316,4 +316,16 @@ select prueba.ok((select bool_and((x ->> 'debe')::numeric = 0) from jsonb_array_
                  'La balanza de otra empresa no trae lo de A');
 select prueba.falla(format($$select contabilidad_mayor(%s, _hoy() - 1, _hoy())$$, prueba.id('ban')), 'no existe', 'No lee el mayor de cuentas ajenas');
 select prueba.falla(format($$select asiento_anular(%s, 'x')$$, prueba.id('m1')), 'no existe', 'No anula asientos ajenos');
+
+-- ══ BANCO NUEVO CON SALDO INICIAL (cuenta_crear) ══
+select prueba.guarda('bhd', (cuenta_crear('BHD corriente', 'banco', '123', 10000) ->> 'id')::bigint);
+select prueba.ok((select (x ->> 'saldo')::numeric = 10000 from jsonb_array_elements(contabilidad_balanza(null, _hoy())) x
+                   join cuentas_contables cc on cc.codigo = x ->> 'codigo' and cc.empresa_id = prueba.id('empB')
+                   join cuentas c on c.contable_id = cc.id where c.id = prueba.id('bhd')),
+                 'Banco creado con saldo inicial 10,000 sale con 10,000 en la balanza');
+select prueba.ok((select saldo = 10000 from vista_cuentas where id = prueba.id('bhd')), 'Caja y bancos muestra el mismo saldo');
+select prueba.guarda('otro0', (cuenta_crear('Tarjeta', 'otro') ->> 'id')::bigint);
+select prueba.ok((select count(*) = 0 from asiento_lineas l join cuentas c on c.contable_id = l.cuenta_id where c.id = prueba.id('otro0')),
+                 'Cuenta sin saldo inicial no genera asiento');
+select prueba.falla($$select cuenta_crear('X', 'banco', null, -5)$$, 'negativo', 'Saldo inicial negativo se rechaza');
 select prueba.como(null);
