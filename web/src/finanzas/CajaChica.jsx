@@ -43,7 +43,12 @@ export function CajaChica() {
       setCuentas(ctas);
       const abiertaNow = cajas.find((c) => c.estado === "abierta");
       setAbierta(abiertaNow);
-      if (ctas.length > 0) setForm((x) => ({ ...x, cuenta: String(ctas[0].id) }));
+      // Si hay caja abierta, cambiar a "egreso" por defecto; si no, a "abrir"
+      setForm((x) => ({
+        ...x,
+        tipo: abiertaNow ? "egreso" : "abrir",
+        cuenta: ctas.length > 0 ? String(ctas[0].id) : ""
+      }));
     } catch (e) {
       setError(e.message);
     }
