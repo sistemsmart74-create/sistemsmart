@@ -45,9 +45,9 @@ begin
         ) then
           -- Crear asiento de apertura
           v_numero := public._siguiente(v_emp.id, 'asiento');
-          insert into public.asientos (empresa_id, numero, fecha, origen, concepto, total)
+          insert into public.asientos (empresa_id, numero, fecha, origen, concepto)
           values (v_emp.id, v_numero, (now() at time zone 'America/Santo_Domingo')::date, 'apertura',
-                  'Apertura: saldo inicial banco', v_cuenta.saldo_inicial)
+                  'Apertura: saldo inicial banco')
           returning id into v_id;
 
           -- Dr. Banco
@@ -108,9 +108,9 @@ begin
 
       -- Crear asiento de apertura
       v_asiento_num := _siguiente(v_emp, 'asiento');
-      insert into asientos (empresa_id, numero, fecha, origen, concepto, total)
+      insert into asientos (empresa_id, numero, fecha, origen, concepto)
       values (v_emp, v_asiento_num, (now() at time zone 'America/Santo_Domingo')::date, 'apertura',
-              'Apertura: caja chica CC-' || lpad(v_num::text, 5, '0'), p_monto_inicial)
+              'Apertura: caja chica CC-' || lpad(v_num::text, 5, '0'))
       returning id into v_asiento_id;
 
       -- Dr. Caja chica
