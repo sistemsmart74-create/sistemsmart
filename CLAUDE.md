@@ -22,6 +22,7 @@ Es un proyecto **aparte** del Portal LBC (`C:\Proyectos\metas-lbc`). Carpeta: `C
 - **Clientes** (0010): bitácora `cliente_nota_agregar`; `cliente_cerrar`/`cliente_reabrir` (finanzas, justificación); cotejos `cliente_cotejo` (`autorizar_credito`). `conduce_facturar` bloquea crédito con límite pasado o vencidas sin cotejo; cerrado bloquea conduces y facturas. `cliente_credito()` alimenta los avisos (`clientes/credito.jsx`).
 - **Fiscal** (0011): `empresas.opciones` (ITBIS, tasa, precio con ITBIS incluido, comprobantes ninguno/tradicional/electronico, proforma) SOLO con `plataforma_opciones()`; la web lo lee con `opciones` de `useSesion()`. Totales con `_itbis()` en la base y `totales()`/`totalesVenta()`/`filasTotales()` en `formato.js` (misma cuenta). NCF solo con `_ncf_tomar()` desde secuencias (`ncf_secuencias`, permiso `fiscal`); `conduce_facturar(..., p_comprobante)`; la NC toma B04/E34 en su trigger. Reportes `dgii_607` / `dgii_608`.
 - **Contabilidad** (0012): catálogo por empresa (`cuentas_contables`, `_catalogo_crear`); asientos SOLO con `_asentar` (cuadrado, cuentas sin subcuentas). Los automáticos salen de `_contabilizar(origen, id)` en triggers DIFERIDOS (al confirmar); en las pruebas se fuerzan con `set constraints all immediate`. Documento nuevo que mueve dinero, inventario o CxC = su rama en `_contabilizar` + su trigger. Anular = `_revertir` (reverso), nunca borrar. Manuales: `asiento_registrar` / `asiento_anular` (permiso `contabilidad`). Cierre: `contabilidad_cerrar`.
+- **Caja y bancos** (0016–0017): una cuenta nueva se crea SOLO con `cuenta_crear` (genera el asiento de apertura Dr. banco/caja / Cr. saldos iniciales); insertar directo en `cuentas` deja el saldo fuera de la contabilidad.
 - **e-CF** (0013): cola `ecf_envios` (trigger al crear factura/nota con E3x); datos del XML solo con `_ecf_datos`; resultados solo con `_ecf_resultado` (service_role desde la Edge Function `ecf`). XML, firma, cifrado y cliente DGII en `supabase/functions/_shared/ecf/*.ts` (puros; la web y `scripts/probar_ecf.mjs` los importan). `ecf_certificados` NUNCA lleva grants para la web. Los `.p12`/`.pfx` no se suben al repo.
 - **Proforma** (0011): `proforma_guardar` / `proforma_convertir` (usa `conduce_crear`) / `proforma_anular`; no retiene.
 - **Editar conduce** no facturado: solo `conduce_editar` (permiso `editar_conduces`), queda en `conduce_cambios`.
@@ -100,7 +101,8 @@ supabase/tests/verificar_fiscal.sql    (56)
 web/src/finanzas/Fiscal.jsx            secuencias, comprobantes emitidos, formatos 607 y 608 (TXT)
 web/src/ventas/Proformas.jsx           proformas: lista, crear/cambiar, documento, convertir en conduce
 supabase/migrations/0012_contabilidad.sql  catálogo de cuentas RD, asientos automáticos y manuales, cierre, balanza, mayor, cuadre
-supabase/tests/verificar_contabilidad.sql  (67)
+supabase/tests/verificar_contabilidad.sql  (71)
+supabase/migrations/0016–0017          asientos de apertura (bancos con saldo inicial, caja chica) y cuenta_crear
 supabase/migrations/0013_ecf.sql        e-CF: configuración, certificado cifrado, cola de envíos, datos del XML, recibidos, anulación de rangos
 supabase/tests/verificar_ecf.sql       (38)
 supabase/functions/_shared/ecf/        formato (URLs DGII, fechas, QR) · xml (ECF, RFCE, ARECF, ACECF, ANECF) · firma (XMLDSig, .p12, AES-GCM) · dgii (cliente) · servidor
