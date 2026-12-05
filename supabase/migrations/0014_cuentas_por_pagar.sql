@@ -699,3 +699,26 @@ create trigger log_caja_chica after update of estado on public.cajas_chicas
 
 -- TODO: Trigger para caja chica_reposicion (asiento de gasto automático)
 -- TODO: Trigger para conciliación si se cierra (sugerir asiento de reconciliación si hay diferencia)
+
+-- ── 6. Permisos ──────────────────────────────────────────────────────────────
+
+-- Habilitar RLS en todas las tablas nuevas
+alter table public.pagos_proveedores         enable row level security;
+alter table public.pagos_proveedores_lineas  enable row level security;
+alter table public.cajas_chicas              enable row level security;
+alter table public.cajas_chicas_movimientos  enable row level security;
+alter table public.conciliaciones_bancarias  enable row level security;
+alter table public.conciliaciones_items      enable row level security;
+alter table public.finanzas_logs             enable row level security;
+
+-- Dar permisos de lectura y escritura a usuarios autenticados (controlado por RLS)
+grant select, insert, update on public.pagos_proveedores to authenticated;
+grant select, insert, update on public.pagos_proveedores_lineas to authenticated;
+grant select, insert, update on public.cajas_chicas to authenticated;
+grant select, insert, update on public.cajas_chicas_movimientos to authenticated;
+grant select, insert, update on public.conciliaciones_bancarias to authenticated;
+grant select, insert, update on public.conciliaciones_items to authenticated;
+grant select on public.finanzas_logs to authenticated;
+
+-- Dar permisos de lectura a las vistas
+grant select on public.vista_cxp to authenticated;
