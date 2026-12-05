@@ -36,7 +36,7 @@ export function CajaChica() {
       const [cajas, mov, ctas] = await Promise.all([
         q(db.from("cajas_chicas").select("*").order("id", { ascending: false })),
         q(db.from("cajas_chicas_movimientos").select("*").order("fecha", { ascending: false }).order("id", { ascending: false }).limit(50)),
-        q(db.from("cuentas").select("id, nombre, tipo").eq("activa", true).order("tipo, nombre")),
+        q(db.from("cuentas").select("id, nombre, tipo").eq("activa", true).order("tipo").order("nombre")),
       ]);
       setCajas(cajas);
       setMovimientos(mov);
