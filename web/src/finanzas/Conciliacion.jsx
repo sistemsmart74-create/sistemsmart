@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
-import { rd, fecha } from "../lib/formato";
+import { rd } from "../lib/formato";
+
+/** Fecha sin hora (aaaa-mm-dd → dd/mm/aaaa), sin pasar por la zona horaria. */
+const diaDe = (s) => (s ? String(s).slice(0, 10).split("-").reverse().join("/") : "—");
 import { Cargando, MensajeError, Titulo, Vacio } from "../lib/ui";
 
 export function Conciliacion() {
@@ -21,16 +24,15 @@ export function Conciliacion() {
 
   function inicializarFechas() {
     const hoy = new Date();
-    const ultimo_mes = new Date(hoy.getFullYear(), hoy.getMonth(), 0);
-    const primer_mes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-    const fecha_desde = primer_mes.toISOString().split('T')[0];
-    const fecha_hasta = hoy.toISOString().split('T')[0];
+    const dia = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const fecha_desde = dia(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+    const fecha_hasta = dia(hoy);
     setForm((x) => ({ ...x, fecha_desde, fecha_hasta }));
   }
 
   async function cargarCuentas() {
     try {
-      const ctas = await q(db.from("cuentas").select("*").order("nombre"));
+      const ctas = await q(db.from("cuentas").select("*").eq("activa", true).order("nombre"));
       setCuentas(ctas);
     } catch (e) {
       setError(e.message);
@@ -44,26 +46,27 @@ export function Conciliacion() {
       setCargando(true);
 
       if (!form.cuenta_id) throw new Error("Seleccione una cuenta");
-      if (!form.saldo_banco || Number(form.saldo_banco) < 0) throw new Error("Ingrese el saldo según el banco");
+      if (form.saldo_banco === "" || isNaN(Number(form.saldo_banco))) throw new Error("Ingrese el saldo según el banco");
       if (!form.fecha_desde) throw new Error("Ingrese la fecha desde");
       if (!form.fecha_hasta) throw new Error("Ingrese la fecha hasta");
 
-      const result = await db.rpc("conciliacion_iniciar", {
+      const result = await q(db.rpc("conciliacion_iniciar", {
         p_cuenta: Number(form.cuenta_id),
         p_desde: form.fecha_desde,
         p_hasta: form.fecha_hasta,
         p_saldo_banco: Number(form.saldo_banco),
-      });
+      }));
 
       setConciliacion(result);
-      setExito(`Conciliación iniciada. Diferencia: ${rd(result.diferencia || 0)}`);
+      setExito(`Conciliación iniciada: ${result.movimientos} movimiento${result.movimientos === 1 ? "" : "s"} en el período. Diferencia: ${rd(result.diferencia || 0)}`);
 
       // Cargar items
       const its = await q(
         db.from("conciliaciones_items")
           .select("*")
           .eq("conciliacion_id", result.id)
-          .order("fecha desc")
+          .order("fecha", { ascending: true })
+          .order("id", { ascending: true })
       );
       setItems(its);
     } catch (e) {
@@ -76,7 +79,7 @@ export function Conciliacion() {
   async function marcarItem(itemId, nuevoEstado) {
     try {
       setError("");
-      await db.rpc("conciliacion_marcar_aclarado", { p_item: itemId, p_estado: nuevoEstado });
+      await q(db.rpc("conciliacion_marcar_aclarado", { p_item: itemId, p_estado: nuevoEstado }));
       setItems((its) => its.map((i) => (i.id === itemId ? { ...i, estado: nuevoEstado } : i)));
       setExito("Item actualizado");
     } catch (e) {
@@ -91,6 +94,7 @@ export function Conciliacion() {
   const diferencia = conciliacion ? Number(saldo_banco) - Number(saldo_sistema) : 0;
   const itemsPendientes = items.filter((i) => i.estado !== "aclarado");
   const montoPendiente = itemsPendientes.reduce((s, i) => s + Number(i.monto || 0), 0);
+  const TIPOS = { cobro: "Cobro", gasto: "Gasto", transferencia: "Transferencia", reembolso: "Reembolso", pago_proveedor: "Pago a proveedor" };
 
   return (
     <>
@@ -184,7 +188,7 @@ export function Conciliacion() {
           {!conciliacion ? (
             <Vacio icono="lista" titulo="Seleccione una cuenta" desc="Inicie una conciliación para ver los movimientos" />
           ) : items.length === 0 ? (
-            <Vacio icono="lista" titulo="Sin movimientos" />
+            <Vacio icono="lista" titulo="Sin movimientos" desc="Esta cuenta no tiene cobros, gastos, transferencias ni pagos en el período elegido" />
           ) : (
             <div className="max-h-96 space-y-2 overflow-y-auto">
               {items.map((item) => (
@@ -195,10 +199,14 @@ export function Conciliacion() {
                   }`}
                 >
                   <div className="flex-1 text-sm">
-                    <div className="font-medium">{item.documento_id || item.tipo}</div>
-                    <div className="text-xs text-suave">{fecha(item.fecha)}</div>
+                    <div className="font-medium">{item.descripcion || TIPOS[item.documento_tipo] || item.documento_tipo}</div>
+                    <div className="text-xs text-suave">
+                      {TIPOS[item.documento_tipo] || item.documento_tipo} {item.documento_numero} · {diaDe(item.fecha)}
+                    </div>
                   </div>
-                  <div className="font-semibold">{rd(item.monto)}</div>
+                  <div className={`font-semibold ${Number(item.monto) < 0 ? "text-error" : "text-ok"}`}>
+                    {Number(item.monto) < 0 ? "−" : "+"}{rd(Math.abs(Number(item.monto)))}
+                  </div>
                   <select
                     className="campo text-xs"
                     value={item.estado}

@@ -105,6 +105,7 @@ supabase/migrations/0012_contabilidad.sql  catálogo de cuentas RD, asientos aut
 supabase/tests/verificar_contabilidad.sql  (71)
 supabase/migrations/0016–0017          asientos de apertura (bancos con saldo inicial, caja chica) y cuenta_crear
 supabase/migrations/0018_caja_chica_fondo.sql  caja chica como fondo fijo (apertura admin, cambiar fondo, reponer faltante); tests/verificar_caja_chica.sql (31)
+supabase/migrations/0019_conciliacion_movimientos.sql  conciliación con vista_cuenta_movimientos (saldo al cierre, reutiliza la abierta); + pagos a proveedores en el saldo; tests/verificar_conciliacion.sql (9)
 supabase/migrations/0013_ecf.sql        e-CF: configuración, certificado cifrado, cola de envíos, datos del XML, recibidos, anulación de rangos
 supabase/tests/verificar_ecf.sql       (38)
 supabase/functions/_shared/ecf/        formato (URLs DGII, fechas, QR) · xml (ECF, RFCE, ARECF, ACECF, ANECF) · firma (XMLDSig, .p12, AES-GCM) · dgii (cliente) · servidor
