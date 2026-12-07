@@ -1,108 +1,103 @@
 import { useEffect, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
-import { ir } from "../lib/ruta";
 import { rd, fecha } from "../lib/formato";
-import { Campo, Cargando, MensajeError, Titulo, Vacio } from "../lib/ui";
-import Icono from "../lib/Icono";
+import { Cargando, MensajeError, Titulo, Vacio } from "../lib/ui";
 
-/** Gestión de caja chica. */
-const CATEGORIAS_PREDEFINIDAS = [
-  "Suministros",
-  "Comida",
-  "Transporte",
-  "Servicios",
-  "Otros"
-];
+/** Caja chica como fondo fijo: apertura (solo admin), egresos y reposición del faltante. */
+const CATEGORIAS_PREDEFINIDAS = ["Suministros", "Comida", "Transporte", "Servicios", "Otros"];
+const VACIO = { tipo: "", monto: "", categoria: "", categoria_custom: "", descripcion: "", metodo: "efectivo", cuenta: "", referencia: "" };
+const ENTRA = { apertura: true, reposicion: true };
 
 export function CajaChica() {
-  const { puede } = useSesion();
+  const { puede, perfil } = useSesion();
+  const esAdmin = !!perfil?.es_admin;
   const [cajas, setCajas] = useState(null);
   const [abierta, setAbierta] = useState(null);
   const [movimientos, setMovimientos] = useState([]);
   const [cuentas, setCuentas] = useState([]);
-  const [form, setForm] = useState({ tipo: "abrir", monto: "", categoria: "", descripcion: "", metodo: "efectivo", cuenta: "", referencia: "" });
+  const [form, setForm] = useState(VACIO);
   const [error, setError] = useState("");
   const [exito, setExito] = useState("");
   const [cargando, setCargando] = useState(false);
 
-  useEffect(() => {
-    cargar();
-  }, []);
+  useEffect(() => { cargar(); }, []);
 
-  async function cargar() {
+  const suma = (tipo) => movimientos.filter((m) => m.tipo === tipo).reduce((s, m) => s + Number(m.monto), 0);
+  const fondo = abierta ? Number(abierta.monto_inicial) : 0;
+  const gastado = suma("egreso");
+  const saldo = abierta ? fondo - gastado + suma("reposicion") : 0;
+  const faltante = Math.max(0, Math.round((fondo - saldo) * 100) / 100);
+
+  const tipos = [
+    esAdmin && { v: "apertura", t: abierta ? "Apertura (cambiar el fondo)" : "Apertura" },
+    abierta && puede("gastos") && { v: "egreso", t: "Registrar egreso" },
+    abierta && puede("finanzas") && { v: "reponer", t: "Reponer" },
+  ].filter(Boolean);
+
+  async function cargar(tipo) {
     try {
       setError("");
-      const [cajas, mov, ctas] = await Promise.all([
+      const [lista, ctas] = await Promise.all([
         q(db.from("cajas_chicas").select("*").order("id", { ascending: false })),
-        q(db.from("cajas_chicas_movimientos").select("*").order("fecha", { ascending: false }).order("id", { ascending: false }).limit(50)),
         q(db.from("cuentas").select("id, nombre, tipo").eq("activa", true).order("tipo").order("nombre")),
       ]);
-      setCajas(cajas);
+      const ab = lista.find((c) => c.estado === "abierta") || null;
+      const mov = ab
+        ? await q(db.from("cajas_chicas_movimientos").select("*").eq("caja_id", ab.id).order("creado_en", { ascending: false }).order("id", { ascending: false }))
+        : await q(db.from("cajas_chicas_movimientos").select("*").order("creado_en", { ascending: false }).order("id", { ascending: false }).limit(20));
+      setCajas(lista);
+      setAbierta(ab);
       setMovimientos(mov);
       setCuentas(ctas);
-      const abiertaNow = cajas.find((c) => c.estado === "abierta");
-      setAbierta(abiertaNow);
-      // Si hay caja abierta, cambiar a "egreso" por defecto; si no, a "abrir"
-      setForm((x) => ({
-        ...x,
-        tipo: abiertaNow ? "egreso" : "abrir",
-        cuenta: ctas.length > 0 ? String(ctas[0].id) : ""
-      }));
+      elegirTipo(tipo || (ab ? (puede("gastos") ? "egreso" : "reponer") : "apertura"), ab, mov);
     } catch (e) {
       setError(e.message);
     }
   }
 
+  /** Cambia el tipo y propone el monto: el fondo actual en Apertura, el faltante en Reponer. */
+  function elegirTipo(tipo, ab = abierta, mov = movimientos) {
+    const s = (t) => mov.filter((m) => m.tipo === t).reduce((x, m) => x + Number(m.monto), 0);
+    const f = ab ? Number(ab.monto_inicial) : 0;
+    const falta = ab ? Math.max(0, Math.round((s("egreso") - s("reposicion")) * 100) / 100) : 0;
+    const monto = tipo === "apertura" && ab ? String(f) : tipo === "reponer" && falta > 0 ? String(falta) : "";
+    setForm({ ...VACIO, tipo, monto });
+  }
+
+  const cambia = (k) => (e) => setForm((x) => ({ ...x, [k]: e.target.value }));
+
   async function guardar() {
+    setError("");
+    setExito("");
+    const monto = Number(form.monto);
     try {
-      setError("");
-      setExito("");
       setCargando(true);
-
-      if (form.tipo === "abrir") {
-        if (!form.monto || Number(form.monto) <= 0) throw new Error("Ingrese un monto mayor que cero");
-        const result = await db.rpc("caja_chica_abrir", { p_monto_inicial: Number(form.monto) });
-        setExito(`Caja chica CC-${String(result.numero).padStart(5, "0")} abierta con ${rd(form.monto)}`);
-        setForm({ tipo: "abrir", monto: "", categoria: "", descripcion: "" });
-        await cargar();
-      } else if (form.tipo === "egreso") {
-        if (!abierta) throw new Error("No hay caja chica abierta");
-        if (!form.categoria) throw new Error("Seleccione la categoría");
-        if (form.categoria === "otra" && !form.categoria_custom) throw new Error("Especifique la categoría personalizada");
-        if (!form.descripcion) throw new Error("Ingrese la descripción");
-        if (!form.monto || Number(form.monto) <= 0) throw new Error("Ingrese un monto mayor que cero");
-
-        const categoriaFinal = form.categoria === "otra" ? form.categoria_custom : form.categoria;
-
-        await db.rpc("caja_chica_egreso", {
-          p_caja: abierta.id,
-          p_categoria: categoriaFinal,
-          p_descripcion: form.descripcion,
-          p_monto: Number(form.monto),
-        });
-        setExito("Egreso registrado");
-        setForm({ tipo: "abrir", monto: "", categoria: "", descripcion: "", categoria_custom: "" });
-        await cargar();
-      } else if (form.tipo === "reponer") {
-        if (!abierta) throw new Error("No hay caja chica abierta");
-        if (!form.metodo) throw new Error("Seleccione el método de reposición");
-        if (form.metodo !== "efectivo" && !form.cuenta) throw new Error("Seleccione la cuenta bancaria");
-
-        const monto_gastado = movimientos.filter((m) => m.tipo === "egreso" && m.caja_id === abierta.id).reduce((s, m) => s + Number(m.monto), 0);
-        const saldo_restante = abierta.monto_inicial - monto_gastado;
-        const monto_reposicion = Number(form.monto) || 0;
-
-        if (monto_reposicion <= 0) throw new Error("El monto de reposición debe ser mayor que cero");
-        if (monto_reposicion + saldo_restante > abierta.monto_inicial) {
-          throw new Error(`La reposición (${rd(monto_reposicion)}) + saldo restante (${rd(saldo_restante)}) no puede exceder el monto inicial (${rd(abierta.monto_inicial)})`);
+      if (form.tipo === "apertura") {
+        if (!(monto > 0)) throw new Error("Ingrese un monto mayor que cero");
+        if (abierta) {
+          await q(db.rpc("caja_chica_fondo", { p_caja: abierta.id, p_monto: monto }));
+          setExito(`Fondo de la caja chica cambiado a ${rd(monto)}`);
+        } else {
+          const r = await q(db.rpc("caja_chica_abrir", { p_monto_inicial: monto }));
+          setExito(`Caja chica CC-${String(r.numero).padStart(5, "0")} abierta con ${rd(monto)}`);
         }
-
-        const result = await db.rpc("caja_chica_reponer", { p_caja: abierta.id });
-        setExito(`Caja chica cerrada. Gastado: ${rd(result.gastado)}, Saldo: ${rd(result.saldo)}`);
-        setForm({ tipo: "abrir", monto: "", categoria: "", descripcion: "", categoria_custom: "", metodo: "efectivo", cuenta: "", referencia: "" });
-        await cargar();
+      } else if (form.tipo === "egreso") {
+        const categoria = form.categoria === "otra" ? form.categoria_custom.trim() : form.categoria;
+        if (!categoria) throw new Error("Seleccione la categoría");
+        if (!form.descripcion.trim()) throw new Error("Ingrese la descripción");
+        if (!(monto > 0)) throw new Error("Ingrese un monto mayor que cero");
+        await q(db.rpc("caja_chica_egreso", { p_caja: abierta.id, p_categoria: categoria, p_descripcion: form.descripcion, p_monto: monto }));
+        setExito("Egreso registrado");
+      } else if (form.tipo === "reponer") {
+        if (!(monto > 0)) throw new Error("El monto de reposición debe ser mayor que cero");
+        const r = await q(db.rpc("caja_chica_reponer", {
+          p_caja: abierta.id, p_monto: monto, p_metodo: form.metodo,
+          p_cuenta: form.cuenta ? Number(form.cuenta) : null, p_referencia: form.referencia || null,
+        }));
+        setExito(`Reposición de ${rd(r.monto)} registrada. Saldo: ${rd(r.saldo)}`);
       }
+      await cargar(form.tipo);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -110,10 +105,9 @@ export function CajaChica() {
     }
   }
 
-  if (!puede("finanzas")) return <Vacio titulo="No tiene permiso para gestionar caja chica" />;
+  if (!puede("finanzas", "gastos")) return <Vacio titulo="No tiene permiso para gestionar caja chica" />;
 
-  const monto_gastado = movimientos.filter((m) => m.tipo === "egreso" && m.caja_id === abierta?.id).reduce((s, m) => s + Number(m.monto), 0);
-  const saldo = abierta ? abierta.monto_inicial - monto_gastado : 0;
+  const cuentasMetodo = cuentas.filter((c) => (form.metodo === "efectivo" ? c.tipo === "caja" : c.tipo === "banco"));
 
   return (
     <>
@@ -121,16 +115,20 @@ export function CajaChica() {
       <MensajeError>{error}</MensajeError>
       {exito && <div className="mb-4 rounded-lg bg-ok/10 p-3 text-ok">{exito}</div>}
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+      <div className="mb-6 grid gap-3 sm:grid-cols-4">
         {abierta ? (
           <>
             <div className="rounded-lg border border-borde p-4">
-              <div className="text-xs text-suave">Monto inicial</div>
-              <div className="text-xl font-bold">{rd(abierta.monto_inicial)}</div>
+              <div className="text-xs text-suave">Fondo</div>
+              <div className="text-xl font-bold">{rd(fondo)}</div>
             </div>
             <div className="rounded-lg border border-borde p-4">
               <div className="text-xs text-suave">Gastado</div>
-              <div className="text-xl font-bold">{rd(monto_gastado)}</div>
+              <div className="text-xl font-bold">{rd(gastado)}</div>
+            </div>
+            <div className="rounded-lg border border-borde p-4">
+              <div className="text-xs text-suave">Faltante por reponer</div>
+              <div className={`text-xl font-bold ${faltante > 0 ? "text-error" : ""}`}>{rd(faltante)}</div>
             </div>
             <div className="rounded-lg border border-ok/30 bg-ok/5 p-4">
               <div className="text-xs text-suave">Saldo</div>
@@ -138,131 +136,142 @@ export function CajaChica() {
             </div>
           </>
         ) : (
-          <div className="text-sm text-suave">No hay caja chica abierta</div>
+          <div className="text-sm text-suave sm:col-span-4">
+            No hay caja chica abierta.{!esAdmin && " El administrador debe hacer la apertura."}
+          </div>
         )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="tarjeta space-y-4">
           <h3 className="font-semibold">Operación</h3>
-          <div>
-            <label className="rotulo">Tipo</label>
-            <select className="campo w-full" value={form.tipo} onChange={(e) => setForm((x) => ({ ...x, tipo: e.target.value }))}>
-              {!abierta && <option value="abrir">Abrir caja chica</option>}
-              {abierta && <option value="egreso">Registrar egreso</option>}
-              {abierta && <option value="reponer">Reponer (cerrar)</option>}
-            </select>
-          </div>
-
-          {form.tipo === "abrir" && (
-            <div>
-              <label className="rotulo">Monto inicial</label>
-              <input type="number" className="campo w-full" step="0.01" value={form.monto} onChange={(e) => setForm((x) => ({ ...x, monto: e.target.value }))} placeholder="1000.00" />
-            </div>
-          )}
-
-          {form.tipo === "reponer" && (
+          {tipos.length === 0 ? (
+            <div className="text-sm text-suave">No hay operaciones disponibles para usted.</div>
+          ) : (
             <>
               <div>
-                <label className="rotulo">Método de reposición</label>
-                <select className="campo w-full" value={form.metodo} onChange={(e) => setForm((x) => ({ ...x, metodo: e.target.value }))}>
-                  <option value="">Seleccione...</option>
-                  <option value="efectivo">Efectivo</option>
-                  <option value="cheque">Cheque</option>
-                  <option value="transferencia">Transferencia</option>
+                <label className="rotulo">Tipo</label>
+                <select className="campo w-full" value={form.tipo} onChange={(e) => elegirTipo(e.target.value)}>
+                  {!tipos.some((t) => t.v === form.tipo) && <option value="">Seleccione...</option>}
+                  {tipos.map((t) => <option key={t.v} value={t.v}>{t.t}</option>)}
                 </select>
               </div>
-              {form.metodo !== "efectivo" && (
+
+              {form.tipo === "apertura" && (
                 <div>
-                  <label className="rotulo">Cuenta bancaria destino</label>
-                  <select className="campo w-full" value={form.cuenta} onChange={(e) => setForm((x) => ({ ...x, cuenta: e.target.value }))}>
-                    <option value="">Seleccione...</option>
-                    {cuentas.filter((c) => c.tipo === "banco").map((c) => (
-                      <option key={c.id} value={c.id}>{c.nombre}</option>
-                    ))}
-                  </select>
+                  <label className="rotulo">{abierta ? "Nuevo monto del fondo" : "Monto del fondo"}</label>
+                  <input type="number" className="campo w-full" step="0.01" min="0" value={form.monto} onChange={cambia("monto")} placeholder="20000.00" />
+                  <div className="mt-1 text-xs text-suave">
+                    {abierta
+                      ? `Fondo actual: ${rd(fondo)}. La diferencia se suma (o se resta) al saldo de la caja.`
+                      : "Solo el administrador hace la apertura de la caja chica."}
+                  </div>
                 </div>
               )}
-              <div>
-                <label className="rotulo">Monto a reponer</label>
-                <input type="number" className="campo w-full" step="0.01" value={form.monto} onChange={(e) => setForm((x) => ({ ...x, monto: e.target.value }))} placeholder="0.00" />
-                <div className="mt-1 text-xs text-suave">
-                  Gastado: {rd(movimientos.filter((m) => m.tipo === "egreso" && m.caja_id === abierta?.id).reduce((s, m) => s + Number(m.monto), 0))} ·
-                  Restante: {rd(abierta ? abierta.monto_inicial - movimientos.filter((m) => m.tipo === "egreso" && m.caja_id === abierta.id).reduce((s, m) => s + Number(m.monto), 0) : 0)}
-                </div>
+
+              {form.tipo === "egreso" && (
+                <>
+                  <div>
+                    <label className="rotulo">Categoría</label>
+                    <select className="campo w-full" value={form.categoria} onChange={cambia("categoria")}>
+                      <option value="">Seleccione...</option>
+                      {CATEGORIAS_PREDEFINIDAS.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
+                      <option value="otra">Otra (personalizada)</option>
+                    </select>
+                  </div>
+                  {form.categoria === "otra" && (
+                    <div>
+                      <label className="rotulo">Especificar categoría</label>
+                      <input type="text" className="campo w-full" value={form.categoria_custom} onChange={cambia("categoria_custom")} placeholder="Ej: Mantenimiento, Capacitación" />
+                    </div>
+                  )}
+                  <div>
+                    <label className="rotulo">Descripción</label>
+                    <input type="text" className="campo w-full" value={form.descripcion} onChange={cambia("descripcion")} placeholder="Papel A4, almuerzo del equipo, etc." />
+                  </div>
+                  <div>
+                    <label className="rotulo">Monto</label>
+                    <input type="number" className="campo w-full" step="0.01" min="0" value={form.monto} onChange={cambia("monto")} placeholder="50.00" />
+                    <div className="mt-1 text-xs text-suave">Saldo disponible: {rd(saldo)}</div>
+                  </div>
+                </>
+              )}
+
+              {form.tipo === "reponer" && (
+                faltante <= 0 ? (
+                  <div className="text-sm text-suave">La caja está completa: no hay nada que reponer.</div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="rotulo">Método de reposición</label>
+                      <select className="campo w-full" value={form.metodo} onChange={(e) => setForm((x) => ({ ...x, metodo: e.target.value, cuenta: "" }))}>
+                        <option value="efectivo">Efectivo</option>
+                        <option value="cheque">Cheque</option>
+                        <option value="transferencia">Transferencia</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="rotulo">Sale de (opcional)</label>
+                      <select className="campo w-full" value={form.cuenta} onChange={cambia("cuenta")}>
+                        <option value="">Sin indicar</option>
+                        {cuentasMetodo.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                      </select>
+                    </div>
+                    {form.metodo !== "efectivo" && (
+                      <div>
+                        <label className="rotulo">Referencia (opcional)</label>
+                        <input type="text" className="campo w-full" value={form.referencia} onChange={cambia("referencia")}
+                          placeholder={form.metodo === "cheque" ? "Nº de cheque" : "Nº de transferencia"} />
+                      </div>
+                    )}
+                    <div>
+                      <label className="rotulo">Monto a reponer</label>
+                      <input type="number" className="campo w-full" step="0.01" min="0" max={faltante} value={form.monto} onChange={cambia("monto")} />
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-suave">
+                        <span>Recomendado: el faltante, {rd(faltante)} (así el saldo vuelve a {rd(fondo)}).</span>
+                        {Number(form.monto) !== faltante && (
+                          <button type="button" className="underline" onClick={() => setForm((x) => ({ ...x, monto: String(faltante) }))}>
+                            Usar el faltante
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )
+              )}
+
+              <div className="flex justify-end gap-2 pt-4">
+                <button className="btn-primario" onClick={guardar}
+                  disabled={cargando || !form.tipo || (form.tipo === "reponer" && faltante <= 0)}>
+                  {cargando ? "Procesando…"
+                    : form.tipo === "apertura" ? (abierta ? "Cambiar el fondo" : "Abrir la caja")
+                    : form.tipo === "egreso" ? "Registrar egreso" : "Reponer"}
+                </button>
               </div>
-              {form.metodo === "cheque" && (
-                <div>
-                  <label className="rotulo">Referencia cheque (opcional)</label>
-                  <input type="text" className="campo w-full" value={form.referencia} onChange={(e) => setForm((x) => ({ ...x, referencia: e.target.value }))} placeholder="Nº de cheque" />
-                </div>
-              )}
             </>
           )}
-
-          {form.tipo === "egreso" && (
-            <>
-              <div>
-                <label className="rotulo">Categoría</label>
-                <select className="campo w-full" value={form.categoria} onChange={(e) => setForm((x) => ({ ...x, categoria: e.target.value }))}>
-                  <option value="">Seleccione...</option>
-                  {CATEGORIAS_PREDEFINIDAS.map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
-                  <option value="otra">Otra (personalizada)</option>
-                </select>
-              </div>
-              {form.categoria === "otra" && (
-                <div>
-                  <label className="rotulo">Especificar categoría</label>
-                  <input type="text" className="campo w-full" value={form.categoria_custom || ""} onChange={(e) => setForm((x) => ({ ...x, categoria_custom: e.target.value }))} placeholder="Ej: Mantenimiento, Capacitación" />
-                </div>
-              )}
-              <div>
-                <label className="rotulo">Descripción</label>
-                <input type="text" className="campo w-full" value={form.descripcion} onChange={(e) => setForm((x) => ({ ...x, descripcion: e.target.value }))} placeholder="Papel A4, almuerzo del equipo, etc." />
-              </div>
-              <div>
-                <label className="rotulo">Monto</label>
-                <input type="number" className="campo w-full" step="0.01" value={form.monto} onChange={(e) => setForm((x) => ({ ...x, monto: e.target.value }))} placeholder="50.00" />
-              </div>
-            </>
-          )}
-
-          <div className="flex justify-end gap-2 pt-4">
-            <button className="btn-primario" onClick={guardar} disabled={cargando}>
-              {cargando ? "Procesando…" : form.tipo === "abrir" ? "Abrir" : form.tipo === "egreso" ? "Registrar egreso" : "Reponer"}
-            </button>
-          </div>
         </div>
 
         <div className="tarjeta space-y-4">
-          <h3 className="font-semibold">Movimientos {abierta ? "de esta caja" : "recientes"}</h3>
+          <h3 className="font-semibold">Movimientos {abierta ? `de la caja CC-${String(abierta.numero).padStart(5, "0")}` : "recientes"}</h3>
           {!cajas ? (
             <Cargando />
+          ) : movimientos.length === 0 ? (
+            <Vacio icono="lista" titulo="Sin movimientos" />
           ) : (
-            (() => {
-              const movsFiltrados = abierta
-                ? movimientos.filter(m => m.caja_id === abierta.id)
-                : movimientos;
-              return movsFiltrados.length === 0 ? (
-                <Vacio icono="lista" titulo="Sin movimientos" />
-              ) : (
-                <div className="max-h-96 space-y-2 overflow-y-auto text-sm">
-                  {movsFiltrados.slice(0, 20).map((m) => (
-                    <div key={m.id} className="flex items-center justify-between border-b border-borde pb-2 last:border-0">
-                      <div>
-                        <div className="font-medium">{m.categoria || "Reposición"}: {m.descripcion}</div>
-                        <div className="text-xs text-suave">{fecha(m.fecha)}</div>
-                      </div>
-                      <div className={`font-semibold ${m.tipo === "egreso" ? "text-error" : "text-ok"}`}>
-                        {m.tipo === "egreso" ? "−" : "+"}{rd(m.monto)}
-                      </div>
-                    </div>
-                  ))}
+            <div className="max-h-96 space-y-2 overflow-y-auto text-sm">
+              {movimientos.map((m) => (
+                <div key={m.id} className="flex items-center justify-between border-b border-borde pb-2 last:border-0">
+                  <div>
+                    <div className="font-medium">{m.categoria ? `${m.categoria}: ${m.descripcion}` : m.descripcion}</div>
+                    <div className="text-xs text-suave">{fecha(m.creado_en || m.fecha)}</div>
+                  </div>
+                  <div className={`font-semibold ${ENTRA[m.tipo] ? "text-ok" : "text-error"}`}>
+                    {ENTRA[m.tipo] ? "+" : "−"}{rd(m.monto)}
+                  </div>
                 </div>
-              );
-            })()
+              ))}
+            </div>
           )}
         </div>
       </div>

@@ -82,7 +82,7 @@ export function modulos({ puede, perfil, articulo, opciones = {} }) {
           puede("entradas") && { a: "/finanzas/pagos-proveedores/nuevo", texto: "Registrar pago", desc: "Pago a proveedor" },
           { a: "/finanzas/pagos-proveedores", texto: "Pagos registrados" },
         ] },
-        puede("finanzas") && { a: "/finanzas/caja-chica", texto: "Caja chica", icono: "billetera" },
+        puede("finanzas", "gastos") && { a: "/finanzas/caja-chica", texto: "Caja chica", icono: "billetera" },
         puede("finanzas") && { a: "/finanzas/conciliacion", texto: "Conciliación bancaria", icono: "banco" },
         opciones.comprobantes && opciones.comprobantes !== "ninguno" && puede("fiscal", "finanzas") && { texto: "Comprobantes fiscales", icono: "escudo", hijos: [
           { a: "/finanzas/fiscal/secuencias", texto: "Secuencias (NCF)", desc: "Autorizadas por la DGII; cuántos quedan" },
