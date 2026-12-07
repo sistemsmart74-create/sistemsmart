@@ -57,6 +57,10 @@ Se vende a varios negocios: una sola instalación, cada empresa con sus datos se
 
 ## Compras de importación: cotizar → backorder → orden de compra (dic-2026, por fases)
 Guía: fotos del sistema viejo (carpeta local `fotos del sistema viejo/`, no se sube). Idea: mejorar sin complicar.
+**Recorrido de una pieza:** A cotizar → Backorder (asignada a un proveedor, la está fabricando) → Ordenada (el
+proveedor la despachó: se generó la orden de compra, viene en camino con fecha de llegada) → recibida (esa MISMA orden
+de compra se recibe y entra al inventario). Cada pieza muestra cuántas tiene en cada paso (como el resumen del sistema
+viejo: Existencia · Vendidas · A cotizar · BackOrder · Ordenadas · Sugerida).
 - **Fase 1 ✅ (`0020`): proveedores y cotizaciones.** Proveedor con contacto, correo, dirección, país, origen
   (nacional/importado), moneda (DOP/USD) y días de crédito. **Código del suplidor por pieza** (`piezas_proveedor`):
   el proveedor manda todo con SU código (HY4008718R, SY-CA19-03); con él su Excel cuadra solo.
@@ -69,7 +73,8 @@ Guía: fotos del sistema viejo (carpeta local `fotos del sistema viejo/`, no se 
 - **Fase 2: backorder.** Elegir el proveedor de cada pieza (8 a uno, 92 a otro) → su backorder abierto, que se sigue
   llenando hasta que avisa que el contenedor está listo. Cargar su packing list / factura en **Excel** → cruce:
   qué viene, qué se queda para el próximo contenedor, qué cambió de precio o cantidad, qué no se reconoce.
-- **Fase 3: orden de compra en USD.** Lo que viene pasa a la orden de compra (la que ya existe) con moneda y **tasa
+- **Fase 3: orden de compra en USD.** Lo que viene se convierte en la orden de compra (la que ya existe), que queda
+  como **ordenada / en camino** (con fecha de llegada) hasta que se recibe; al recibirla entra al inventario con la **tasa
   del dólar del día de la entrada**. Costo RD$ = USD × tasa. El precio de venta sale del **último margen de cada
   pieza** (así, si el flete o la importación cambian el costo, el margen se mantiene); el admin puede cambiar margen y
   precio. **Aviso** si el margen pasa de 100 % o baja de 80 %. Ficha de la pieza: compras (cuándo, a quién, cuánto),
