@@ -9,6 +9,7 @@ import Icono from "../lib/Icono";
 // Órdenes de compra: la mercancía entra al inventario SOLO al tocar "Enviar al inventario".
 export const ESTADOS_ORDEN = {
   borrador: { texto: "Borrador", clase: "bg-amber-50 text-aviso" },
+  ordenada: { texto: "Ordenada · en camino", clase: "bg-sky-50 text-sky-800" },
   pendiente_costo: { texto: "En inventario · falta costo", clase: "bg-zinc-100 text-zinc-700" },
   costeada: { texto: "Enviada al inventario", clase: "bg-green-50 text-ok" },
   anulada: { texto: "Anulada", clase: "bg-zinc-100 text-zinc-500 line-through" },
@@ -35,7 +36,7 @@ export default function Ordenes() {
         Órdenes de compra
       </Titulo>
       <div className="mb-4 flex flex-wrap gap-1.5">
-        {[["", "Todas"], ["borrador", "Borradores"], ["costeada", "Enviadas al inventario"], ["anulada", "Anuladas"]].map(([v, t]) => (
+        {[["", "Todas"], ["borrador", "Borradores"], ["ordenada", "Ordenadas · en camino"], ["costeada", "Enviadas al inventario"], ["anulada", "Anuladas"]].map(([v, t]) => (
           <button key={v} onClick={() => setEstado(v)}
             className={`rounded-full px-3 py-1 text-sm ${estado === v ? "bg-zinc-900 text-white" : "bg-superficie text-zinc-700 ring-1 ring-borde hover:bg-zinc-50"}`}>{t}</button>
         ))}
@@ -62,8 +63,8 @@ export default function Ordenes() {
                   <td className="px-4 py-2.5">{o.proveedor ?? "—"}</td>
                   <td className="px-4 py-2.5">{o.documento ?? "—"}</td>
                   <td className="px-4 py-2.5 tabular-nums">{o.lineas} <span className="text-suave">({o.unidades} unid.)</span></td>
-                  {verCostos && <td className="num px-4 py-2.5">{rd(o.total_costo)}</td>}
-                  <td className="num px-4 py-2.5">{rd(o.total_venta)}</td>
+                  {verCostos && <td className="num px-4 py-2.5">{o.estado === "ordenada" && o.moneda === "USD" ? `US$ ${Number(o.total_moneda ?? 0).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : rd(o.total_costo)}</td>}
+                  <td className="num px-4 py-2.5">{o.estado === "ordenada" ? <span className="text-suave">al recibir</span> : rd(o.total_venta)}</td>
                   <td className="px-4 py-2.5"><span className={`whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium ${ESTADOS_ORDEN[o.estado]?.clase}`}>{ESTADOS_ORDEN[o.estado]?.texto}</span></td>
                 </tr>
               ))}

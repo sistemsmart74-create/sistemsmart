@@ -70,11 +70,14 @@ viejo: Existencia · Vendidas · A cotizar · BackOrder · Ordenadas · Sugerida
   WhatsApp con la lista. Su respuesta se carga en el mismo Excel (cruza por referencia o por su código; guarda los
   códigos nuevos; volver a cargar reemplaza) y se ven los precios lado a lado, el mejor en verde (misma moneda).
   Precios de proveedores solo con `costos`. Cerrar la cotización empieza otra lista.
-- **Fase 2: backorder.** Elegir el proveedor de cada pieza (8 a uno, 92 a otro) → su backorder abierto, que se sigue
-  llenando hasta que avisa que el contenedor está listo. Cargar su packing list / factura en **Excel** → cruce:
-  qué viene, qué se queda para el próximo contenedor, qué cambió de precio o cantidad, qué no se reconoce.
-- **Fase 3: orden de compra en USD.** Lo que viene se convierte en la orden de compra (la que ya existe), que queda
-  como **ordenada / en camino** (con fecha de llegada) hasta que se recibe; al recibirla entra al inventario con la **tasa
+- **Fase 2 ✅ (`0021`): backorder → ordenada.** Elegir el proveedor de cada pieza (8 a uno, 92 a otro) →
+  `cotizacion_adjudicar` la manda a su backorder abierto (uno por proveedor, con el precio cotizado; la misma pieza
+  se suma), que se sigue llenando (`backorder_agregar` / `_cambiar` / `_quitar`) hasta que avisa que el contenedor está
+  listo. Cargar su packing list / factura en **Excel** → `backorder_cruzar` (no escribe): qué viene, qué se queda para
+  el próximo contenedor, qué cambió de precio, qué no se reconoce, qué viene de más → `backorder_ordenar` crea la orden
+  de compra en estado **ordenada** (en camino, moneda del proveedor, llegada) y suma lo despachado.
+  `ordenada_anular` devuelve las cantidades al backorder. La ordenada no toca el inventario ni la contabilidad.
+- **Fase 3: recibir la ordenada.** La orden **ordenada / en camino** (fase 2) se recibe; al recibirla entra al inventario con la **tasa
   del dólar del día de la entrada**. Costo RD$ = USD × tasa. El precio de venta sale del **último margen de cada
   pieza** (así, si el flete o la importación cambian el costo, el margen se mantiene); el admin puede cambiar margen y
   precio. **Aviso** si el margen pasa de 100 % o baja de 80 %. Ficha de la pieza: compras (cuándo, a quién, cuánto),

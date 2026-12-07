@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
-import { ir } from "../lib/ruta";
+import { Enlace, ir } from "../lib/ruta";
 import { anios, fecha, nombreCalidad, numeroDoc, pct, rd } from "../lib/formato";
 import { Campo, Cargando, MensajeError, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
@@ -93,7 +93,7 @@ export default function Orden({ id }) {
           const p = piezas.find((x) => x.id === l.pieza_id) ?? {};
           const c = costos.find((x) => x.linea_id === l.id);
           return { pieza_id: l.pieza_id, referencia: p.referencia, nombre: p.nombre, existencia: p.existencia, cantidad: String(l.cantidad),
-                   costo: c?.costo_unitario != null ? String(c.costo_unitario) : "", margen: c?.margen != null ? String(c.margen) : "",
+                   costo: c?.costo_unitario != null ? String(c.costo_unitario) : c?.costo_moneda != null ? String(c.costo_moneda) : "", margen: c?.margen != null ? String(c.margen) : "",
                    precio: l.precio_nuevo != null ? String(l.precio_nuevo) : "",
                    costo_promedio: c?.costo_promedio, precio_anterior: l.precio_anterior };
         }));
@@ -109,6 +109,10 @@ export default function Orden({ id }) {
   if (!orden) return <Cargando />;
   if (orden.noExiste) return <Vacio titulo="La orden no existe" />;
   const editable = orden.estado === "borrador";
+  const ordenada = orden.estado === "ordenada";
+  /** Montos de la orden: la ordenada va en la moneda del proveedor; lo demás en pesos. */
+  const mon = (n) => (ordenada && orden.moneda === "USD"
+    ? `US$ ${Number(n ?? 0).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : rd(n));
   const sobrePrecio = empresa.margen_modo === "precio";
   const margen = (c, p) => {
     c = Number(c); p = Number(p);
@@ -162,6 +166,11 @@ export default function Orden({ id }) {
         const nuevo = await guardar();
         await q(db.rpc("orden_enviar", { p_orden: nuevo }));
         if (!id) ir(`/compras/${nuevo}`, { reemplazar: true }); else await cargar();
+      } else if (tipo === "anular") {
+        const motivo = prompt("¿Por qué se anula? Las cantidades vuelven al backorder como pendientes.");
+        if (motivo == null) return;
+        await q(db.rpc("ordenada_anular", { p_orden: id, p_motivo: motivo }));
+        await cargar();
       } else if (tipo === "descartar") {
         if (!confirm("¿Descartar este borrador? No toca el inventario.")) return;
         await q(db.rpc("orden_descartar", { p_orden: id }));
@@ -181,6 +190,14 @@ export default function Orden({ id }) {
         {orden.enviada_en && <span className="text-sm text-suave">Enviada el {fecha(orden.enviada_en)} por {orden.enviada_nombre}</span>}
       </div>
 
+      {ordenada && (
+        <div className="tarjeta mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-sm">
+          <span>Moneda: <b>{orden.moneda === "USD" ? "Dólares (US$)" : "Pesos (RD$)"}</b></span>
+          <span>Llegada estimada: <b>{orden.llegada ? orden.llegada.split("-").reverse().join("/") : "—"}</b></span>
+          {orden.backorder_id && <Enlace a={`/compras/backorders/${orden.backorder_id}`} className="underline decoration-zinc-300 underline-offset-4">Ver el backorder</Enlace>}
+          <span className="text-suave">En camino: todavía no está en el inventario. El precio de venta se pone al recibirla.</span>
+        </div>
+      )}
       <section className="tarjeta mb-4 grid gap-4 p-4 sm:grid-cols-3">
         <Campo etiqueta="Proveedor">
           <div className="flex gap-2">
@@ -238,14 +255,14 @@ export default function Orden({ id }) {
                       <td className="px-4 py-2"><div className="font-mono font-medium">{l.referencia}</div><div className="text-suave">{l.nombre}</div></td>
                       <td className="px-3 py-2 text-right tabular-nums text-suave">{l.existencia ?? "—"}</td>
                       <td className="px-3 py-2 text-right"><Numero v={l.cantidad} on={(v) => poner(i, "cantidad", v)} editable={editable} ancho="w-20" /></td>
-                      {verCostos && <td className="px-3 py-2 text-right"><Numero v={l.costo} on={(v) => poner(i, "costo", v)} editable={editable} /></td>}
+                      {verCostos && <td className="px-3 py-2 text-right">{ordenada ? <span className="tabular-nums">{l.costo === "" ? "—" : mon(l.costo)}</span> : <Numero v={l.costo} on={(v) => poner(i, "costo", v)} editable={editable} />}</td>}
                       {verCostos && <td className="px-3 py-2 text-right"><Numero v={l.margen} on={(v) => poner(i, "margen", v)} editable={editable} ancho="w-20" /></td>}
                       <td className="px-3 py-2 text-right">
-                        <span className={`tabular-nums ${pv ? "font-semibold" : "text-suave"}`}>{pv ? rd(pv) : verCostos && editable ? "Ponga costo y margen" : "—"}</span>
+                        <span className={`tabular-nums ${pv ? "font-semibold" : "text-suave"}`}>{ordenada ? "al recibir" : pv ? rd(pv) : verCostos && editable ? "Ponga costo y margen" : "—"}</span>
                         {l.precio_anterior != null && Number(l.precio_anterior) !== pv && <div className="text-xs text-suave">antes {rd(l.precio_anterior)}</div>}
                         {editable && !l.precio_anterior && l.precio !== "" && pv != null && Number(l.precio) !== pv && <div className="text-xs text-suave">hoy {rd(l.precio)}</div>}
                       </td>
-                      {verCostos && <td className="num px-3 py-2">{rd((Number(l.cantidad) || 0) * (Number(l.costo) || 0))}</td>}
+                      {verCostos && <td className="num px-3 py-2">{mon((Number(l.cantidad) || 0) * (Number(l.costo) || 0))}</td>}
                       {editable && <td className="px-2 py-2"><button className="btn-fantasma py-1" aria-label="Quitar" onClick={() => setLineas((ls) => ls.filter((_, j) => j !== i))}><Icono nombre="cerrar" /></button></td>}
                     </tr>
                   );
@@ -258,8 +275,8 @@ export default function Orden({ id }) {
                   <td className="px-3 py-2.5 text-right tabular-nums">{tot.unidades}</td>
                   {verCostos && <td />}
                   {verCostos && <td className="px-3 py-2.5 text-right tabular-nums text-suave" title="Margen de toda la orden">{tot.costo > 0 && tot.venta > 0 ? pct(Math.round(margen(tot.costo, tot.venta) * 100) / 100) : "—"}</td>}
-                  <td className="num px-3 py-2.5">{rd(tot.venta)}</td>
-                  {verCostos && <td className="num px-3 py-2.5">{rd(tot.costo)}</td>}
+                  <td className="num px-3 py-2.5">{ordenada ? "" : rd(tot.venta)}</td>
+                  {verCostos && <td className="num px-3 py-2.5">{mon(tot.costo)}</td>}
                   {editable && <td />}
                 </tr>
               </tfoot>
@@ -269,6 +286,11 @@ export default function Orden({ id }) {
       </section>
 
       <div className="mt-4"><MensajeError>{error}</MensajeError></div>
+      {ordenada && verCostos && puede("entradas") && (
+        <div className="mt-4 flex justify-end">
+          <button className="btn-fantasma text-error" onClick={() => accion("anular")} disabled={!!ocupado}>{ocupado === "anular" ? "Anulando…" : "Anular (vuelve al backorder)"}</button>
+        </div>
+      )}
       {editable && (
         <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
           {!verCostos && <span className="mr-auto text-sm text-suave">El costo y el margen los pone quien tiene el permiso de costos; después se envía al inventario.</span>}

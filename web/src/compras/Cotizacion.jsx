@@ -95,11 +95,13 @@ export function Cotizacion({ id }) {
       const provs = await q(db.from("proveedores").select("*").eq("activo", true).order("nombre"));
       setProveedores(provs);
       if (!c) { setLineas([]); setRespuestas([]); return; }
-      const [det, resp] = await Promise.all([
+      const [det, resp, adj] = await Promise.all([
         q(db.rpc("cotizacion_detalle", { p_cotizacion: c.id })),
         verCostos ? q(db.from("cotizacion_respuestas").select("*").eq("cotizacion_id", c.id)) : [],
+        q(db.from("cotizacion_lineas").select("id, adjudicada_a, backorder_linea_id").eq("cotizacion_id", c.id)),
       ]);
-      setLineas(det);
+      const porId = Object.fromEntries(adj.map((a) => [a.id, a]));
+      setLineas(det.map((l) => ({ ...l, adjudicada_a: porId[l.linea_id]?.adjudicada_a ?? null, enviada: porId[l.linea_id]?.backorder_linea_id != null })));
       setRespuestas(resp);
     } catch (e) { setError(e.message); }
   }
@@ -205,6 +207,7 @@ export function Cotizacion({ id }) {
                     <td className="px-3 py-2">
                       <div>{l.nombre}</div>
                       <div className="text-xs text-suave">{[l.marca, l.modelo, l.anio_desde != null && anios(l.anio_desde, l.anio_hasta)].filter(Boolean).join(" · ")}</div>
+                      {l.enviada && <div className="mt-1"><Insignia tono="oscuro">BackOrder · {proveedores.find((p) => p.id === l.adjudicada_a)?.nombre ?? "proveedor"}</Insignia></div>}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">{l.existencia}</td>
                     <td className="px-3 py-2 text-right tabular-nums" title={meses.map((m, k) => `${m}: ${l.ventas_meses?.[k] ?? 0}`).join("  ")}>
@@ -213,13 +216,13 @@ export function Cotizacion({ id }) {
                     </td>
                     {verCostos && <td className="num px-3 py-2">{l.costo != null ? dinero(l.costo, "DOP") : "—"}</td>}
                     <td className="px-3 py-2 text-right">
-                      {abierta && editar ? (
+                      {abierta && editar && !l.enviada ? (
                         <input type="number" min="1" className="campo w-20 text-right" defaultValue={l.cantidad} key={`${l.linea_id}-${l.cantidad}`}
                           onBlur={(e) => { const n = Number(e.target.value); if (n > 0 && n !== l.cantidad) cambiarLinea(l, n, l.notas); else e.target.value = l.cantidad; }} />
                       ) : <span className="tabular-nums">{l.cantidad}</span>}
                     </td>
                     <td className="px-3 py-2">
-                      {abierta && editar ? (
+                      {abierta && editar && !l.enviada ? (
                         <input type="text" className="campo w-40" defaultValue={l.notas ?? ""} key={`n${l.linea_id}-${l.notas}`} placeholder="—"
                           onBlur={(e) => { if (e.target.value.trim() !== (l.notas ?? "")) cambiarLinea(l, l.cantidad, e.target.value); }} />
                       ) : (l.notas ?? "—")}
@@ -236,7 +239,7 @@ export function Cotizacion({ id }) {
                     })}
                     {abierta && editar && (
                       <td className="px-3 py-2 text-right">
-                        <button className="btn-fantasma" title="Quitar de la lista" onClick={() => quitar(l)} disabled={!!ocupado}><Icono nombre="cerrar" /></button>
+                        {!l.enviada && <button className="btn-fantasma" title="Quitar de la lista" onClick={() => quitar(l)} disabled={!!ocupado}><Icono nombre="cerrar" /></button>}
                       </td>
                     )}
                   </tr>
@@ -250,13 +253,86 @@ export function Cotizacion({ id }) {
       {lineas.length > 0 && (
         <div className="grid gap-5 lg:grid-cols-2">
           <EnviarAProveedor cot={cot} lineas={lineas} proveedores={proveedores} empresa={empresa} />
-          {verCostos && editar && (
+          {verCostos && editar && lineas.some((l) => !l.enviada) && (
+            <EnviarAlBackorder cot={cot} lineas={lineas.filter((l) => !l.enviada)} proveedores={proveedores} respuestas={respuestas}
+              mejorDe={mejorDe} onEnviado={async (m) => { await cargar(); setExito(m); }} />
+          )}
+          {verCostos && editar && abierta && (
             <CargarRespuesta cot={cot} proveedores={proveedores} respondieron={respondieron}
               onCargado={async (m) => { await cargar(); setExito(m); }} />
           )}
         </div>
       )}
     </>
+  );
+}
+
+/** Fase 2: cada pieza va al backorder del proveedor elegido (por defecto el del mejor precio o el único que respondió). */
+function EnviarAlBackorder({ cot, lineas, proveedores, respuestas, mejorDe, onEnviado }) {
+  const sugerido = (l) => {
+    const rs = respuestas.filter((r) => r.linea_id === l.linea_id);
+    if (rs.length === 1) return rs[0].proveedor_id;
+    return mejorDe(l) ?? "";
+  };
+  const [eleccion, setEleccion] = useState({});
+  const [error, setError] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const provDe = (l) => (eleccion[l.linea_id] !== undefined ? eleccion[l.linea_id] : sugerido(l));
+  const listas = lineas.filter((l) => provDe(l) !== "" && provDe(l) !== "no");
+
+  async function enviar() {
+    setError(""); setOcupado(true);
+    try {
+      const r = await q(db.rpc("cotizacion_adjudicar", {
+        p_cotizacion: cot.id,
+        p_lineas: listas.map((l) => ({ linea_id: l.linea_id, proveedor_id: Number(provDe(l)) })),
+      }));
+      setEleccion({});
+      await onEnviado(`${r.enviadas} pieza${r.enviadas === 1 ? "" : "s"} enviada${r.enviadas === 1 ? "" : "s"} al backorder${r.cotizacion_cerrada ? ". La cotización quedó cerrada: ya no le quedan piezas." : ""}`);
+    } catch (e) { setError(e.message); } finally { setOcupado(false); }
+  }
+
+  return (
+    <section className="tarjeta space-y-3 p-5 lg:col-span-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">Enviar al backorder</h2>
+        <Enlace a="/compras/backorders" className="text-sm underline decoration-zinc-300 underline-offset-4">Ver backorders</Enlace>
+      </div>
+      <p className="text-sm text-suave">
+        Elija a qué proveedor se le pide cada pieza (viene marcado el del mejor precio). Va a su backorder con la cantidad y el precio cotizado;
+        lo que deje en «No enviar todavía» se queda en la cotización.
+      </p>
+      <MensajeError>{error}</MensajeError>
+      <div className="overflow-x-auto rounded-md border border-borde">
+        <table className="w-full text-sm">
+          <tbody>
+            {lineas.map((l) => {
+              const v = provDe(l);
+              const r = respuestas.find((x) => x.linea_id === l.linea_id && x.proveedor_id === Number(v));
+              return (
+                <tr key={l.linea_id} className="border-b border-borde last:border-0">
+                  <td className="px-3 py-1.5 font-mono">{l.referencia}</td>
+                  <td className="px-3 py-1.5">{l.nombre}</td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">{l.cantidad}</td>
+                  <td className="px-3 py-1.5">
+                    <select className="campo w-full min-w-44" value={v === "no" ? "" : v} onChange={(e) => setEleccion({ ...eleccion, [l.linea_id]: e.target.value === "" ? "no" : e.target.value })}>
+                      <option value="">No enviar todavía</option>
+                      {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                    </select>
+                  </td>
+                  <td className="num whitespace-nowrap px-3 py-1.5">{r ? dinero(r.precio, r.moneda) : v && v !== "no" ? <span className="text-suave">sin precio</span> : ""}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex justify-end">
+        <button className="btn-primario" onClick={enviar} disabled={ocupado || listas.length === 0}>
+          <Icono nombre="enviar" />{ocupado ? "Enviando…" : `Enviar ${listas.length} al backorder`}
+        </button>
+      </div>
+    </section>
   );
 }
 

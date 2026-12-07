@@ -62,6 +62,7 @@ export function modulos({ puede, perfil, articulo, opciones = {} }) {
           { a: "/compras/cotizar", texto: "Lista a cotizar", desc: "Las piezas que se van a pedir a los proveedores" },
           { a: "/compras/cotizaciones", texto: "Consultar cotizaciones" },
         ] },
+        { a: "/compras/backorders", texto: "BackOrders", icono: "reloj", desc: "Lo que cada proveedor tiene pendiente de enviar" },
         { a: "/compras/proveedores", texto: "Proveedores", icono: "empresa" },
       ],
     },

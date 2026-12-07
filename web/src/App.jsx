@@ -14,6 +14,7 @@ import Ordenes from "./compras/Ordenes";
 import Orden from "./compras/Orden";
 import { Cotizacion, Cotizaciones } from "./compras/Cotizacion";
 import Proveedores from "./compras/Proveedores";
+import { Backorder, Backorders } from "./compras/Backorders";
 import Clientes from "./clientes/Clientes";
 import Cliente from "./clientes/Cliente";
 import { Devolucion, Devoluciones, NuevaDevolucion } from "./ventas/Devoluciones";
@@ -55,6 +56,8 @@ const RUTAS = [
   [/^\/compras\/cotizar$/, (m, puede) => (puede("entradas", "costos") ? <Cotizacion key="abierta" /> : <SinPermiso />)],
   [/^\/compras\/cotizaciones$/, (m, puede) => (puede("entradas", "costos") ? <Cotizaciones /> : <SinPermiso />)],
   [/^\/compras\/cotizaciones\/(\d+)$/, (m, puede) => (puede("entradas", "costos") ? <Cotizacion key={m[1]} id={Number(m[1])} /> : <SinPermiso />)],
+  [/^\/compras\/backorders$/, (m, puede) => (puede("entradas", "costos") ? <Backorders /> : <SinPermiso />)],
+  [/^\/compras\/backorders\/(\d+)$/, (m, puede) => (puede("entradas", "costos") ? <Backorder key={m[1]} id={Number(m[1])} /> : <SinPermiso />)],
   [/^\/compras\/proveedores$/, (m, puede) => (puede("entradas", "costos") ? <Proveedores /> : <SinPermiso />)],
   [/^\/compras\/(\d+|nueva)$/, (m, puede) => (puede("entradas", "costos") ? <Orden key={m[1]} id={m[1] === "nueva" ? null : Number(m[1])} /> : <SinPermiso />)],
   [/^\/clientes$/, () => <Clientes />],
