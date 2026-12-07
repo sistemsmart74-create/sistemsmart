@@ -14,6 +14,24 @@ alter table public.cajas_chicas_movimientos drop constraint if exists cajas_chic
 alter table public.cajas_chicas_movimientos add constraint cajas_chicas_movimientos_tipo_check
   check (tipo in ('apertura', 'retiro', 'egreso', 'reposicion'));
 alter table public.cajas_chicas_movimientos add column if not exists cuenta_id bigint references public.cuentas(id);
+alter table public.cajas_chicas_movimientos add column if not exists anulado boolean not null default false;
+alter table public.cajas_chicas_movimientos add column if not exists editado boolean not null default false;
+
+-- Bitácora de correcciones (editar / anular un movimiento): qué había, qué quedó, por qué y quién.
+create table if not exists public.cajas_chicas_cambios (
+  id             bigint generated always as identity primary key,
+  empresa_id     bigint not null default public.mi_empresa() references public.empresas(id),
+  movimiento_id  bigint not null references public.cajas_chicas_movimientos(id),
+  accion         text not null check (accion in ('editar', 'anular')),
+  antes          jsonb not null,
+  despues        jsonb,
+  motivo         text not null,
+  creado_en      timestamptz not null default now(),
+  creado_por     uuid default auth.uid()
+);
+create index if not exists cajas_chicas_cambios_mov on public.cajas_chicas_cambios (movimiento_id);
+alter table public.cajas_chicas_cambios enable row level security;
+create policy cajas_chicas_cambios_aislamiento on public.cajas_chicas_cambios for select using (empresa_id = mi_empresa());
 
 -- Las cajas ya abiertas reciben su movimiento de apertura (para verlo en la lista).
 insert into public.cajas_chicas_movimientos (caja_id, empresa_id, fecha, tipo, descripcion, monto, creado_en, creado_por)
@@ -25,8 +43,8 @@ select c.id, c.empresa_id, c.fecha_apertura, 'apertura', 'Apertura de la caja ch
 create or replace function public._caja_chica_saldo(p_caja bigint) returns numeric
 language sql stable security definer set search_path = public as $$
   select c.monto_inicial
-         - coalesce((select sum(monto) from cajas_chicas_movimientos where caja_id = c.id and tipo = 'egreso'), 0)
-         + coalesce((select sum(monto) from cajas_chicas_movimientos where caja_id = c.id and tipo = 'reposicion'), 0)
+         - coalesce((select sum(monto) from cajas_chicas_movimientos where caja_id = c.id and tipo = 'egreso' and not anulado), 0)
+         + coalesce((select sum(monto) from cajas_chicas_movimientos where caja_id = c.id and tipo = 'reposicion' and not anulado), 0)
     from cajas_chicas c where c.id = p_caja
 $$;
 
@@ -162,8 +180,84 @@ begin
   return jsonb_build_object('id', p_caja, 'monto', v_monto, 'saldo', v_saldo + v_monto, 'faltante', v_falta - v_monto);
 end $$;
 
+/** Comprueba la caja después de una corrección: saldo no negativo y no más que el fondo. */
+create or replace function public._caja_chica_cuadra(p_caja bigint) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_saldo numeric := _caja_chica_saldo(p_caja); v_fondo numeric;
+begin
+  select monto_inicial into v_fondo from cajas_chicas where id = p_caja;
+  if v_saldo < 0 then
+    raise exception 'Con ese cambio la caja quedaría en negativo (RD$ %)', to_char(v_saldo, 'FM999,999,990.00');
+  end if;
+  if v_saldo > v_fondo then
+    raise exception 'Con ese cambio lo repuesto pasaría de lo gastado: el saldo (RD$ %) sería mayor que el fondo (RD$ %)',
+      to_char(v_saldo, 'FM999,999,990.00'), to_char(v_fondo, 'FM999,999,990.00');
+  end if;
+end $$;
+
+/** Movimiento de la caja abierta que se puede corregir (egreso o reposición, no anulado). */
+create or replace function public._caja_chica_mov(p_mov bigint, p_motivo text) returns cajas_chicas_movimientos
+language plpgsql security definer set search_path = public as $$
+declare m cajas_chicas_movimientos%rowtype; v_estado text;
+begin
+  if not tengo_permiso('finanzas') then raise exception 'No tiene permiso para corregir movimientos de caja chica'; end if;
+  select * into m from cajas_chicas_movimientos where id = p_mov and empresa_id = mi_empresa() for update;
+  if not found then raise exception 'El movimiento no existe'; end if;
+  select estado into v_estado from cajas_chicas where id = m.caja_id for update;
+  if v_estado <> 'abierta' then raise exception 'La caja chica ya está cerrada'; end if;
+  if m.anulado then raise exception 'El movimiento ya está anulado'; end if;
+  if m.tipo not in ('egreso', 'reposicion') then
+    raise exception 'La apertura no se edita: para cambiar el fondo use Apertura';
+  end if;
+  if nullif(btrim(p_motivo), '') is null then raise exception 'Escriba el motivo de la corrección'; end if;
+  return m;
+end $$;
+
+/** Corrige un egreso o una reposición (categoría, descripción, monto). Queda en cajas_chicas_cambios. */
+create or replace function public.caja_chica_movimiento_editar(p_mov bigint, p_categoria text, p_descripcion text,
+                                                               p_monto numeric, p_motivo text) returns void
+language plpgsql security definer set search_path = public as $$
+declare m cajas_chicas_movimientos%rowtype := _caja_chica_mov(p_mov, p_motivo); n cajas_chicas_movimientos%rowtype;
+begin
+  if p_monto is null or p_monto <= 0 then raise exception 'El monto debe ser mayor que cero'; end if;
+  if nullif(btrim(p_descripcion), '') is null then raise exception 'Escriba la descripción'; end if;
+  update cajas_chicas_movimientos
+     set categoria = case when tipo = 'egreso' then nullif(btrim(p_categoria), '') else categoria end,
+         descripcion = btrim(p_descripcion), monto = round(p_monto, 2), editado = true
+   where id = p_mov returning * into n;
+  if n.categoria is not distinct from m.categoria and n.descripcion = m.descripcion and n.monto = m.monto then
+    raise exception 'No hay cambios que guardar';
+  end if;
+  perform _caja_chica_cuadra(m.caja_id);
+  insert into cajas_chicas_cambios (empresa_id, movimiento_id, accion, antes, despues, motivo)
+  values (m.empresa_id, p_mov, 'editar',
+          jsonb_build_object('categoria', m.categoria, 'descripcion', m.descripcion, 'monto', m.monto),
+          jsonb_build_object('categoria', n.categoria, 'descripcion', n.descripcion, 'monto', n.monto),
+          btrim(p_motivo));
+end $$;
+
+/** Anula un egreso o una reposición equivocados (no se borran). */
+create or replace function public.caja_chica_movimiento_anular(p_mov bigint, p_motivo text) returns void
+language plpgsql security definer set search_path = public as $$
+declare m cajas_chicas_movimientos%rowtype := _caja_chica_mov(p_mov, p_motivo);
+begin
+  update cajas_chicas_movimientos set anulado = true where id = p_mov;
+  perform _caja_chica_cuadra(m.caja_id);
+  insert into cajas_chicas_cambios (empresa_id, movimiento_id, accion, antes, motivo)
+  values (m.empresa_id, p_mov, 'anular',
+          jsonb_build_object('categoria', m.categoria, 'descripcion', m.descripcion, 'monto', m.monto), btrim(p_motivo));
+end $$;
+
 -- Privilegios: la web solo lee; todo cambio pasa por las rpc.
 revoke insert, update, delete on public.cajas_chicas, public.cajas_chicas_movimientos from anon, authenticated;
+revoke all on public.cajas_chicas_cambios from anon, authenticated;
+grant select on public.cajas_chicas_cambios to authenticated;
+revoke all on function public._caja_chica_cuadra(bigint) from public, anon, authenticated;
+revoke all on function public._caja_chica_mov(bigint, text) from public, anon, authenticated;
+revoke all on function public.caja_chica_movimiento_editar(bigint, text, text, numeric, text) from public, anon;
+revoke all on function public.caja_chica_movimiento_anular(bigint, text) from public, anon;
+grant execute on function public.caja_chica_movimiento_editar(bigint, text, text, numeric, text) to authenticated;
+grant execute on function public.caja_chica_movimiento_anular(bigint, text) to authenticated;
 revoke all on function public._caja_chica_saldo(bigint) from public, anon, authenticated;
 revoke all on function public._caja_chica_asiento_fondo(bigint, numeric, text) from public, anon, authenticated;
 revoke all on function public.caja_chica_fondo(bigint, numeric) from public, anon;

@@ -20,10 +20,11 @@ export function CajaChica() {
   const [error, setError] = useState("");
   const [exito, setExito] = useState("");
   const [cargando, setCargando] = useState(false);
+  const [corrige, setCorrige] = useState(null); // { id, accion: 'editar' | 'anular', categoria, descripcion, monto, motivo }
 
   useEffect(() => { cargar(); }, []);
 
-  const suma = (tipo) => movimientos.filter((m) => m.tipo === tipo).reduce((s, m) => s + Number(m.monto), 0);
+  const suma = (tipo) => movimientos.filter((m) => m.tipo === tipo && !m.anulado).reduce((s, m) => s + Number(m.monto), 0);
   const fondo = abierta ? Number(abierta.monto_inicial) : 0;
   const gastado = suma("egreso");
   const saldo = abierta ? fondo - gastado + suma("reposicion") : 0;
@@ -58,7 +59,7 @@ export function CajaChica() {
 
   /** Cambia el tipo y propone el monto: el fondo actual en Apertura, el faltante en Reponer. */
   function elegirTipo(tipo, ab = abierta, mov = movimientos) {
-    const s = (t) => mov.filter((m) => m.tipo === t).reduce((x, m) => x + Number(m.monto), 0);
+    const s = (t) => mov.filter((m) => m.tipo === t && !m.anulado).reduce((x, m) => x + Number(m.monto), 0);
     const f = ab ? Number(ab.monto_inicial) : 0;
     const falta = ab ? Math.max(0, Math.round((s("egreso") - s("reposicion")) * 100) / 100) : 0;
     const monto = tipo === "apertura" && ab ? String(f) : tipo === "reponer" && falta > 0 ? String(falta) : "";
@@ -104,6 +105,34 @@ export function CajaChica() {
       setCargando(false);
     }
   }
+
+  async function corregir() {
+    setError("");
+    setExito("");
+    try {
+      setCargando(true);
+      if (!corrige.motivo.trim()) throw new Error("Escriba el motivo de la corrección");
+      if (corrige.accion === "editar") {
+        await q(db.rpc("caja_chica_movimiento_editar", {
+          p_mov: corrige.id, p_categoria: corrige.categoria || null, p_descripcion: corrige.descripcion,
+          p_monto: Number(corrige.monto), p_motivo: corrige.motivo,
+        }));
+        setExito("Movimiento corregido");
+      } else {
+        await q(db.rpc("caja_chica_movimiento_anular", { p_mov: corrige.id, p_motivo: corrige.motivo }));
+        setExito("Movimiento anulado");
+      }
+      setCorrige(null);
+      await cargar(form.tipo);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setCargando(false);
+    }
+  }
+
+  const cambiaC = (k) => (e) => setCorrige((x) => ({ ...x, [k]: e.target.value }));
+  const corregible = (m) => abierta && puede("finanzas") && !m.anulado && (m.tipo === "egreso" || m.tipo === "reposicion");
 
   if (!puede("finanzas", "gastos")) return <Vacio titulo="No tiene permiso para gestionar caja chica" />;
 
@@ -261,16 +290,71 @@ export function CajaChica() {
           ) : (
             <div className="max-h-96 space-y-2 overflow-y-auto text-sm">
               {movimientos.map((m) => (
-                <div key={m.id} className="flex items-center justify-between border-b border-borde pb-2 last:border-0">
-                  <div>
-                    <div className="font-medium">{m.categoria ? `${m.categoria}: ${m.descripcion}` : m.descripcion}</div>
-                    <div className="text-xs text-suave">{fecha(m.creado_en || m.fecha)}</div>
+                <div key={m.id} className="border-b border-borde pb-2 last:border-0">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className={m.anulado ? "text-suave line-through" : ""}>
+                      <div className="font-medium">{m.categoria ? `${m.categoria}: ${m.descripcion}` : m.descripcion}</div>
+                      <div className="text-xs text-suave no-underline">
+                        {fecha(m.creado_en || m.fecha)}
+                        {m.editado && !m.anulado && " · corregido"}
+                        {m.anulado && " · anulado"}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className={`font-semibold ${m.anulado ? "text-suave line-through" : ENTRA[m.tipo] ? "text-ok" : "text-error"}`}>
+                        {ENTRA[m.tipo] ? "+" : "−"}{rd(m.monto)}
+                      </div>
+                      {corregible(m) && corrige?.id !== m.id && (
+                        <div className="flex gap-2 text-xs">
+                          <button type="button" className="underline"
+                            onClick={() => setCorrige({ id: m.id, tipo: m.tipo, accion: "editar", categoria: m.categoria || "", descripcion: m.descripcion, monto: String(m.monto), motivo: "" })}>
+                            Editar
+                          </button>
+                          <button type="button" className="text-error underline"
+                            onClick={() => setCorrige({ id: m.id, tipo: m.tipo, accion: "anular", motivo: "" })}>
+                            Anular
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className={`font-semibold ${ENTRA[m.tipo] ? "text-ok" : "text-error"}`}>
-                    {ENTRA[m.tipo] ? "+" : "−"}{rd(m.monto)}
-                  </div>
+                  {corrige?.id === m.id && (
+                    <div className="mt-2 space-y-2 rounded-lg border border-borde p-3">
+                      {corrige.accion === "editar" && (
+                        <>
+                          {corrige.tipo === "egreso" && (
+                            <div>
+                              <label className="rotulo">Categoría</label>
+                              <input type="text" className="campo w-full" list="cc-categorias" value={corrige.categoria} onChange={cambiaC("categoria")} />
+                            </div>
+                          )}
+                          <div>
+                            <label className="rotulo">Descripción</label>
+                            <input type="text" className="campo w-full" value={corrige.descripcion} onChange={cambiaC("descripcion")} />
+                          </div>
+                          <div>
+                            <label className="rotulo">Monto</label>
+                            <input type="number" className="campo w-full" step="0.01" min="0" value={corrige.monto} onChange={cambiaC("monto")} />
+                          </div>
+                        </>
+                      )}
+                      <div>
+                        <label className="rotulo">{corrige.accion === "editar" ? "Motivo de la corrección" : "Motivo de la anulación"}</label>
+                        <input type="text" className="campo w-full" value={corrige.motivo} onChange={cambiaC("motivo")} placeholder="Ej: se digitó mal el monto, estaba duplicado" />
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button type="button" className="btn-secundario" onClick={() => setCorrige(null)} disabled={cargando}>Cancelar</button>
+                        <button type="button" className="btn-primario" onClick={corregir} disabled={cargando}>
+                          {cargando ? "Procesando…" : corrige.accion === "editar" ? "Guardar corrección" : "Anular movimiento"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
+              <datalist id="cc-categorias">
+                {CATEGORIAS_PREDEFINIDAS.map((c) => <option key={c} value={c} />)}
+              </datalist>
             </div>
           )}
         </div>

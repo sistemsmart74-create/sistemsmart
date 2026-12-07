@@ -83,6 +83,35 @@ select prueba.ok(prueba.saldo() = 20000, 'Repuesto el faltante, el saldo vuelve 
 select prueba.ok((select estado = 'abierta' from cajas_chicas where id = prueba.id('cc')), 'Reponer no cierra la caja');
 select prueba.falla(format('select caja_chica_reponer(%s)', prueba.id('cc')), 'completa', 'Con la caja completa no hay nada que reponer');
 
+-- ══ CORREGIR MOVIMIENTOS ══ (caja: fondo 20,000, saldo 20,000)
+select caja_chica_egreso(prueba.id('cc'), 'Comida', 'Almuerzo', 300);
+select prueba.guarda('eg', (select id from cajas_chicas_movimientos where caja_id = prueba.id('cc') and tipo = 'egreso' and monto = 300));
+select prueba.guarda('ap', (select id from cajas_chicas_movimientos where caja_id = prueba.id('cc') and tipo = 'apertura' order by id limit 1));
+select prueba.falla(format('select caja_chica_movimiento_editar(%s, %L, %L, 250, %L)', prueba.id('eg'), 'Comida', 'Almuerzo', ''),
+                    'motivo', 'Corregir exige motivo');
+select caja_chica_movimiento_editar(prueba.id('eg'), 'Comida', 'Almuerzo', 250, 'Se digitó mal');
+select prueba.falla(format('select caja_chica_movimiento_editar(%s, %L, %L, 250, %L)', prueba.id('eg'), 'Comida', 'Almuerzo', 'x'),
+                    'no hay cambios', 'Editar sin cambios avisa');
+select prueba.ok(prueba.saldo() = 19750 and (select editado from cajas_chicas_movimientos where id = prueba.id('eg'))
+                 and (select count(*) = 1 from cajas_chicas_cambios where movimiento_id = prueba.id('eg') and accion = 'editar'
+                        and (antes ->> 'monto')::numeric = 300 and (despues ->> 'monto')::numeric = 250),
+                 'Editar un egreso cambia el saldo y queda en la bitácora con lo de antes y lo de después');
+select prueba.falla(format('select caja_chica_movimiento_editar(%s, null, %L, 1, %L)', prueba.id('ap'), 'x', 'x'), 'apertura', 'La apertura no se edita');
+select prueba.falla(format('select caja_chica_movimiento_editar(%s, %L, %L, 30000, %L)', prueba.id('eg'), 'Comida', 'Almuerzo', 'x'),
+                    'negativo', 'Una corrección no deja la caja en negativo');
+select caja_chica_reponer(prueba.id('cc'));
+select prueba.falla(format('select caja_chica_movimiento_anular(%s, %L)', prueba.id('eg'), 'Duplicado'), 'pasaría de lo gastado',
+                    'No se anula un egreso ya repuesto (el saldo pasaría del fondo)');
+select prueba.guarda('rp', (select max(id) from cajas_chicas_movimientos where caja_id = prueba.id('cc') and tipo = 'reposicion'));
+select caja_chica_movimiento_anular(prueba.id('rp'), 'Reposición duplicada');
+select caja_chica_movimiento_anular(prueba.id('eg'), 'Gasto duplicado');
+select prueba.ok(prueba.saldo() = 20000 and (select anulado from cajas_chicas_movimientos where id = prueba.id('eg')),
+                 'Anular reposición y egreso los saca del saldo (no se borran)');
+select prueba.falla(format('select caja_chica_movimiento_anular(%s, %L)', prueba.id('eg'), 'otra vez'), 'ya está anulado', 'No se anula dos veces');
+select prueba.como('aaaaaaaa-0000-0000-0000-000000000003');
+select prueba.falla(format('select caja_chica_movimiento_anular(%s, %L)', prueba.id('rp'), 'x'), 'permiso', 'Sin finanzas no corrige');
+select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
+
 -- ══ BAJAR EL FONDO, ESCRITURA DIRECTA, OTRA EMPRESA ══
 select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
 select caja_chica_fondo(prueba.id('cc'), 5000);
