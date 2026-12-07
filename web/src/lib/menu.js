@@ -58,6 +58,11 @@ export function modulos({ puede, perfil, articulo, opciones = {} }) {
           { a: "/compras/nueva", texto: "Nueva orden de compra" },
           { a: "/compras", texto: "Consultar órdenes" },
         ] },
+        { texto: "Cotizaciones", icono: "lista", hijos: [
+          { a: "/compras/cotizar", texto: "Lista a cotizar", desc: "Las piezas que se van a pedir a los proveedores" },
+          { a: "/compras/cotizaciones", texto: "Consultar cotizaciones" },
+        ] },
+        { a: "/compras/proveedores", texto: "Proveedores", icono: "empresa" },
       ],
     },
     {

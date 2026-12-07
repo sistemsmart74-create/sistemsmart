@@ -51,7 +51,7 @@ const COLUMNAS = [
   ["Año", 12], ["Ubic.", 10], ["Exist.", 9], ["Precio 1", 14],
 ];
 
-function encabezado(ws, columnas) {
+export function encabezado(ws, columnas) {
   const enc = ws.getRow(4);
   columnas.forEach(([t, ancho], i) => {
     const c = enc.getCell(i + 1);
@@ -64,7 +64,7 @@ function encabezado(ws, columnas) {
   enc.height = 20;
 }
 
-async function bajar(wb, nombre) {
+export async function bajar(wb, nombre) {
   const buf = await wb.xlsx.writeBuffer();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));

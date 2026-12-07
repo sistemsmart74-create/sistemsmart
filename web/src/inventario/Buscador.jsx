@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { Enlace, ir, useRuta } from "../lib/ruta";
-import { anios, nombreCalidad, preciosItbis, rd } from "../lib/formato";
-import { Cargando, Disponible, MensajeError, Insignia, Titulo, Vacio } from "../lib/ui";
+import { anios, nombreCalidad, numeroDoc, preciosItbis, rd } from "../lib/formato";
+import { Aviso, Campo, Cargando, Disponible, MensajeError, Insignia, Titulo, Vacio, Ventana } from "../lib/ui";
 import Icono from "../lib/Icono";
 import { CAMPOS_FILTRO as CAMPOS, PanelFiltros, filtrosRpc } from "./filtros";
 
@@ -18,12 +18,32 @@ function leerFiltros(params) {
 }
 
 export default function Buscador() {
-  const { articulo } = useSesion();
+  const { articulo, puede } = useSesion();
   const { params } = useRuta();
   const [f, setF] = useState(() => leerFiltros(params));
   const [res, setRes] = useState(null);
   const [error, setError] = useState("");
   const turno = useRef(0);
+
+  // Modo Administración (compras): botón «Cotizar» en cada pieza; queda encendido en este navegador.
+  const puedeCotizar = puede("entradas");
+  const [admin, setAdmin] = useState(() => puedeCotizar && localStorage.getItem("buscador_admin") === "1");
+  const [lista, setLista] = useState(null);          // { numero, piezas: Map(pieza_id → cantidad) }
+  const [cotizar, setCotizar] = useState(null);      // pieza elegida
+  const [aviso, setAviso] = useState("");
+  const cambiarAdmin = () => {
+    const v = !admin;
+    setAdmin(v);
+    localStorage.setItem("buscador_admin", v ? "1" : "0");
+  };
+  async function cargarLista() {
+    try {
+      const c = await q(db.from("cotizaciones").select("id, numero").eq("estado", "abierta").maybeSingle());
+      const ls = c ? await q(db.from("cotizacion_lineas").select("pieza_id, cantidad").eq("cotizacion_id", c.id)) : [];
+      setLista({ numero: c?.numero ?? null, piezas: new Map(ls.map((l) => [l.pieza_id, l.cantidad])) });
+    } catch (e) { setError(e.message); }
+  }
+  useEffect(() => { if (admin) cargarLista(); }, [admin]);
 
   // Buscar al escribir (pausa corta) y guardar los filtros en la dirección.
   useEffect(() => {
@@ -48,7 +68,17 @@ export default function Buscador() {
 
   return (
     <>
-      <Titulo antetitulo="Inventario">
+      <Titulo antetitulo="Inventario" acciones={puedeCotizar && <>
+        {admin && lista && (
+          <button className="btn-secundario" onClick={() => ir("/compras/cotizar")}>
+            <Icono nombre="lista" />Lista a cotizar{lista.piezas.size > 0 && ` (${lista.piezas.size})`}
+          </button>
+        )}
+        <button className={admin ? "btn-primario" : "btn-secundario"} onClick={cambiarAdmin} aria-pressed={admin}
+          title="Muestra «Cotizar» en cada pieza para mandarla a la lista de cotización">
+          <Icono nombre="candado" />Administración{admin ? ": activa" : ""}
+        </button>
+      </>}>
         Buscar {articulo.plural.toLowerCase()}
       </Titulo>
 
@@ -57,12 +87,73 @@ export default function Buscador() {
       </section>
 
       <MensajeError>{error}</MensajeError>
-      {!res ? <Cargando /> : <Resultados filas={res} />}
+      {aviso && <div className="mb-3"><Aviso tono="ok">{aviso}</Aviso></div>}
+      {!res ? <Cargando /> : <Resultados filas={res} admin={admin ? lista : null} onCotizar={setCotizar} />}
+      {cotizar && (
+        <VentanaCotizar pieza={cotizar} antes={lista?.piezas.get(cotizar.id)} onCerrar={() => setCotizar(null)}
+          onListo={async (r) => {
+            setCotizar(null);
+            setAviso(`${cotizar.referencia}: ${r.cantidad} en la cotización ${numeroDoc("C", r.numero)}${r.antes ? ` (antes ${r.antes})` : ""}`);
+            await cargarLista();
+          }} />
+      )}
     </>
   );
 }
 
-function Resultados({ filas }) {
+/** Pide la cantidad y manda la pieza a la lista «A cotizar». */
+function VentanaCotizar({ pieza, antes, onCerrar, onListo }) {
+  const [cantidad, setCantidad] = useState(String(antes ?? 1));
+  const [notas, setNotas] = useState("");
+  const [error, setError] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  async function enviar(e) {
+    e.preventDefault();
+    setError("");
+    const n = Number(cantidad);
+    if (!(n > 0) || !Number.isInteger(n)) return setError("Escriba una cantidad entera mayor que cero");
+    setOcupado(true);
+    try {
+      onListo(await q(db.rpc("cotizar_agregar", { p_pieza: pieza.id, p_cantidad: n, p_notas: notas || null })));
+    } catch (err) { setError(err.message); setOcupado(false); }
+  }
+  return (
+    <Ventana titulo="Agregar a la cotización" onCerrar={onCerrar} ancho="max-w-md">
+      <form onSubmit={enviar} className="space-y-4">
+        <div>
+          <div className="font-mono font-medium">{pieza.referencia}</div>
+          <div>{pieza.nombre}</div>
+          <div className="text-sm text-suave">{[pieza.marca, pieza.modelo, pieza.anio_desde != null && anios(pieza.anio_desde, pieza.anio_hasta)].filter(Boolean).join(" · ")} · disponible {pieza.disponible}</div>
+        </div>
+        {antes != null && <Aviso tono="aviso">Ya está en la lista con {antes}. La cantidad que escriba la reemplaza.</Aviso>}
+        <MensajeError>{error}</MensajeError>
+        <Campo etiqueta="Cantidad a cotizar">
+          <input type="number" min="1" step="1" className="campo w-full" value={cantidad} onChange={(e) => setCantidad(e.target.value)} autoFocus onFocus={(e) => e.target.select()} />
+        </Campo>
+        <Campo etiqueta="Nota para el proveedor (opcional)">
+          <input className="campo w-full" value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="Color, versión, con sensor…" />
+        </Campo>
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-secundario" onClick={onCerrar}>Cancelar</button>
+          <button className="btn-primario" disabled={ocupado}>{ocupado ? "Agregando…" : antes != null ? "Cambiar cantidad" : "Agregar a cotizar"}</button>
+        </div>
+      </form>
+    </Ventana>
+  );
+}
+
+function BotonCotizar({ p, admin, onCotizar }) {
+  const ya = admin.piezas.get(p.id);
+  return (
+    <button type="button" className="btn-secundario whitespace-nowrap py-1 text-xs"
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); onCotizar(p); }}
+      title={ya ? "Ya está en la lista: cambiar la cantidad" : "Mandar a la lista de cotización"}>
+      {ya ? <><Icono nombre="ok" className="size-3.5" />En lista · {ya}</> : <><Icono nombre="mas" className="size-3.5" />Cotizar</>}
+    </button>
+  );
+}
+
+function Resultados({ filas, admin, onCotizar }) {
   const { campo, articulo, opciones } = useSesion();
   const conItbis = !!preciosItbis(1, opciones);
   const ver = (k) => campo(k).activo;
@@ -95,6 +186,7 @@ function Resultados({ filas }) {
               <th className="rotulo px-4 py-2.5 text-right">Sin ITBIS</th>
               <th className="rotulo px-4 py-2.5 text-right">Con ITBIS</th>
             </> : <th className="rotulo px-4 py-2.5 text-right">Precio</th>}
+            {admin && <th className="rotulo px-4 py-2.5 text-right">Cotizar</th>}
           </tr>
         </thead>
         <tbody>
@@ -116,6 +208,7 @@ function Resultados({ filas }) {
                 <td className="num whitespace-nowrap px-4 py-2.5 text-suave">{p.precio > 0 ? rd(preciosItbis(p.precio, opciones).sin) : "—"}</td>
                 <td className="num whitespace-nowrap px-4 py-2.5 font-medium">{p.precio > 0 ? rd(preciosItbis(p.precio, opciones).con) : <span className="text-suave">Sin precio</span>}</td>
               </> : <td className="num px-4 py-2.5 font-medium">{p.precio > 0 ? rd(p.precio) : <span className="text-suave">Sin precio</span>}</td>}
+              {admin && <td className="px-4 py-2.5 text-right"><BotonCotizar p={p} admin={admin} onCotizar={onCotizar} /></td>}
             </tr>
           ))}
         </tbody>
@@ -144,6 +237,7 @@ function Resultados({ filas }) {
                 {ver("ubicacion") && <span className="inline-flex items-center gap-1 font-medium"><Icono nombre="ubicacion" className="size-3.5 text-suave" />{p.ubicacion ?? "—"}</span>}
               </div>
             </Enlace>
+            {admin && <div className="px-4 pb-3"><BotonCotizar p={p} admin={admin} onCotizar={onCotizar} /></div>}
           </li>
         ))}
       </ul>

@@ -12,6 +12,8 @@ import { Ajuste, Ajustes, Movimientos, NuevoAjuste } from "./inventario/Ajustes"
 import Plataforma from "./Plataforma";
 import Ordenes from "./compras/Ordenes";
 import Orden from "./compras/Orden";
+import { Cotizacion, Cotizaciones } from "./compras/Cotizacion";
+import Proveedores from "./compras/Proveedores";
 import Clientes from "./clientes/Clientes";
 import Cliente from "./clientes/Cliente";
 import { Devolucion, Devoluciones, NuevaDevolucion } from "./ventas/Devoluciones";
@@ -50,6 +52,10 @@ const RUTAS = [
   [/^\/inventario\/movimientos$/, () => <Movimientos />],
   [/^\/(inventario\/)?catalogo$/, (m, puede) => (puede("editar_piezas") ? <Catalogo /> : <SinPermiso />)],
   [/^\/compras$/, (m, puede) => (puede("entradas", "costos") ? <Ordenes /> : <SinPermiso />)],
+  [/^\/compras\/cotizar$/, (m, puede) => (puede("entradas", "costos") ? <Cotizacion key="abierta" /> : <SinPermiso />)],
+  [/^\/compras\/cotizaciones$/, (m, puede) => (puede("entradas", "costos") ? <Cotizaciones /> : <SinPermiso />)],
+  [/^\/compras\/cotizaciones\/(\d+)$/, (m, puede) => (puede("entradas", "costos") ? <Cotizacion key={m[1]} id={Number(m[1])} /> : <SinPermiso />)],
+  [/^\/compras\/proveedores$/, (m, puede) => (puede("entradas", "costos") ? <Proveedores /> : <SinPermiso />)],
   [/^\/compras\/(\d+|nueva)$/, (m, puede) => (puede("entradas", "costos") ? <Orden key={m[1]} id={m[1] === "nueva" ? null : Number(m[1])} /> : <SinPermiso />)],
   [/^\/clientes$/, () => <Clientes />],
   [/^\/clientes\/(\d+)$/, (m) => <Cliente key={m[1]} id={Number(m[1])} />],

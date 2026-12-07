@@ -55,6 +55,28 @@ Se vende a varios negocios: una sola instalación, cada empresa con sus datos se
 - Almacén (sin permiso de costos) puede armar el borrador con cantidades; quien tiene costos lo completa y lo envía.
 - Una pieza sin precio no se puede vender.
 
+## Compras de importación: cotizar → backorder → orden de compra (dic-2026, por fases)
+Guía: fotos del sistema viejo (carpeta local `fotos del sistema viejo/`, no se sube). Idea: mejorar sin complicar.
+- **Fase 1 ✅ (`0020`): proveedores y cotizaciones.** Proveedor con contacto, correo, dirección, país, origen
+  (nacional/importado), moneda (DOP/USD) y días de crédito. **Código del suplidor por pieza** (`piezas_proveedor`):
+  el proveedor manda todo con SU código (HY4008718R, SY-CA19-03); con él su Excel cuadra solo.
+  **Lista a cotizar** = la cotización abierta (una por empresa, C-00001): en el buscador, botón «Administración»
+  (permiso `entradas`) → «Cotizar» en cada pieza → pide la cantidad. La lista muestra existencia, vendidas en 12 meses
+  (por mes) y último costo. Por proveedor: Excel con sus códigos y columnas vacías (Precio, Disponible, Notas) +
+  WhatsApp con la lista. Su respuesta se carga en el mismo Excel (cruza por referencia o por su código; guarda los
+  códigos nuevos; volver a cargar reemplaza) y se ven los precios lado a lado, el mejor en verde (misma moneda).
+  Precios de proveedores solo con `costos`. Cerrar la cotización empieza otra lista.
+- **Fase 2: backorder.** Elegir el proveedor de cada pieza (8 a uno, 92 a otro) → su backorder abierto, que se sigue
+  llenando hasta que avisa que el contenedor está listo. Cargar su packing list / factura en **Excel** → cruce:
+  qué viene, qué se queda para el próximo contenedor, qué cambió de precio o cantidad, qué no se reconoce.
+- **Fase 3: orden de compra en USD.** Lo que viene pasa a la orden de compra (la que ya existe) con moneda y **tasa
+  del dólar del día de la entrada**. Costo RD$ = USD × tasa. El precio de venta sale del **último margen de cada
+  pieza** (así, si el flete o la importación cambian el costo, el margen se mantiene); el admin puede cambiar margen y
+  precio. **Aviso** si el margen pasa de 100 % o baja de 80 %. Ficha de la pieza: compras (cuándo, a quién, cuánto),
+  backorder y en camino. Filtros del buscador: en backorder, cotizadas, vendidas / no vendidas.
+- **Fase 4 (después): cuentas por pagar** (factura de compra a crédito, vence, pagos, estado de cuenta, 606).
+- Más adelante: varios almacenes.
+
 ## Ajustes de inventario ✅ (3-dic-2026, `0009`)
 - Documento numerado **A-00001** con **justificación obligatoria** (mín. 10 letras); quién y cuándo. No se borra.
 - **Cruce:** sale una pieza y entra otra (estaban cruzadas); salen y entran las mismas unidades.
