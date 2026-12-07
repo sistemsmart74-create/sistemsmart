@@ -7,7 +7,7 @@ import { CALIDADES } from "../lib/formato";
 
 export const CAMPOS_FILTRO = ["nombre", "marca", "modelo", "anio", "referencia", "calidad"];
 
-export const filtrosVacios = () => ({ ...Object.fromEntries(CAMPOS_FILTRO.map((c) => [c, ""])), con: true, sin: true });
+export const filtrosVacios = () => ({ ...Object.fromEntries(CAMPOS_FILTRO.map((c) => [c, ""])), con: true, sin: true, compras: "" });
 
 export const hayFiltros = (f) => CAMPOS_FILTRO.some((c) => f[c]) || !f.con || !f.sin;
 

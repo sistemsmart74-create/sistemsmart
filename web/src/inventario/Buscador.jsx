@@ -14,6 +14,7 @@ function leerFiltros(params) {
   const f = Object.fromEntries(CAMPOS.map((c) => [c, params.get(c) ?? ""]));
   f.con = params.get("con") !== "0";
   f.sin = params.get("sin") !== "0";
+  f.compras = params.get("compras") ?? "";
   return f;
 }
 
@@ -52,12 +53,13 @@ export default function Buscador() {
       CAMPOS.forEach((c) => f[c] && sp.set(c, f[c]));
       if (!f.con) sp.set("con", "0");
       if (!f.sin) sp.set("sin", "0");
+      if (f.compras) sp.set("compras", f.compras);
       const qs = sp.toString();
       ir(`/inventario${qs ? `?${qs}` : ""}`, { reemplazar: true });
 
       const mio = ++turno.current;
       try {
-        const filas = await q(db.rpc("piezas_buscar", { ...filtrosRpc(f), p_limite: 300 }));
+        const filas = await q(db.rpc("piezas_buscar", { ...filtrosRpc(f), p_limite: 300, ...(f.compras ? { p_compras: f.compras } : {}) }));
         if (mio === turno.current) { setRes(filas); setError(""); }
       } catch (e) {
         if (mio === turno.current) setError(e.message);
@@ -84,11 +86,20 @@ export default function Buscador() {
 
       <section className="tarjeta mb-4 p-4" aria-label="Filtros">
         <PanelFiltros f={f} setF={setF} autoFocus />
+        {puedeCotizar && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-borde pt-3 text-sm">
+            <span className="mr-1 text-xs font-medium text-suave">Compras</span>
+            {[["", "Todas"], ["cotizar", "A cotizar"], ["backorder", "BackOrder"], ["en_camino", "Ordenadas · en camino"]].map(([v, t]) => (
+              <button key={v} type="button" onClick={() => setF((x) => ({ ...x, compras: v }))}
+                className={`rounded-full px-3 py-1 ${f.compras === v ? "bg-zinc-900 text-white" : "bg-superficie text-zinc-700 ring-1 ring-borde hover:bg-zinc-50"}`}>{t}</button>
+            ))}
+          </div>
+        )}
       </section>
 
       <MensajeError>{error}</MensajeError>
       {aviso && <div className="mb-3"><Aviso tono="ok">{aviso}</Aviso></div>}
-      {!res ? <Cargando /> : <Resultados filas={res} admin={admin ? lista : null} onCotizar={setCotizar} />}
+      {!res ? <Cargando /> : <Resultados filas={res} admin={admin ? lista : null} onCotizar={setCotizar} verCompras={puedeCotizar} />}
       {cotizar && (
         <VentanaCotizar pieza={cotizar} antes={lista?.piezas.get(cotizar.id)} onCerrar={() => setCotizar(null)}
           onListo={async (r) => {
@@ -156,7 +167,15 @@ function BotonCotizar({ p, admin, onCotizar }) {
 // Ubicación corta: sin la palabra «tramo» (A-17, no «Tramo A-17»).
 const ubiCorta = (u) => (u ? u.replace(/\btramos?\b[\s:.-]*/gi, "").trim() || u : "—");
 
-function Resultados({ filas, admin, onCotizar }) {
+/** Cuánto de la pieza va por compras (a cotizar, backorder, en camino). */
+function EnCompras({ p }) {
+  const partes = [[p.a_cotizar, "cotizar", "text-suave"], [p.en_backorder, "BO", "text-aviso"], [p.en_camino, "camino", "text-sky-700"]]
+    .filter(([n]) => n > 0);
+  if (!partes.length) return null;
+  return <div className="mt-0.5 whitespace-nowrap text-xs">{partes.map(([n, t, c], i) => <span key={t} className={c}>{i > 0 && " · "}{t} {n}</span>)}</div>;
+}
+
+function Resultados({ filas, admin, onCotizar, verCompras }) {
   const { campo, articulo, opciones } = useSesion();
   const conItbis = !!preciosItbis(1, opciones);
   const ver = (k) => campo(k).activo;
@@ -205,7 +224,7 @@ function Resultados({ filas, admin, onCotizar }) {
               {(ver("marca") || ver("modelo")) && <td className="min-w-32 px-3 py-2">{marcaModelo(p) || "—"}</td>}
               {ver("anio") && <td className="whitespace-nowrap px-3 py-2 tabular-nums">{anios(p.anio_desde, p.anio_hasta)}</td>}
                             {ver("ubicacion") && <td className="whitespace-nowrap px-3 py-2 font-medium">{ubiCorta(p.ubicacion)}</td>}
-              <td className="px-3 py-2 text-right"><Disponible n={p.disponible} />{p.retenido > 0 && <div className="mt-0.5 whitespace-nowrap text-xs text-aviso">{p.retenido} retenida{p.retenido === 1 ? "" : "s"}</div>}</td>
+              <td className="px-3 py-2 text-right"><Disponible n={p.disponible} />{p.retenido > 0 && <div className="mt-0.5 whitespace-nowrap text-xs text-aviso">{p.retenido} retenida{p.retenido === 1 ? "" : "s"}</div>}{verCompras && <EnCompras p={p} />}</td>
               {conItbis ? <>
                 <td className="num whitespace-nowrap px-3 py-2 text-suave">{p.precio > 0 ? rd(preciosItbis(p.precio, opciones).sin) : "—"}</td>
                 <td className="num whitespace-nowrap px-3 py-2 font-medium">{p.precio > 0 ? rd(preciosItbis(p.precio, opciones).con) : <span className="text-suave">Sin precio</span>}</td>
@@ -233,6 +252,7 @@ function Resultados({ filas, admin, onCotizar }) {
                   {conItbis && p.precio > 0 && <div className="text-xs text-suave tabular-nums">{rd(preciosItbis(p.precio, opciones).sin)} sin ITBIS</div>}
                   <div className="mt-1"><Disponible n={p.disponible} /></div>
                   {p.retenido > 0 && <div className="text-xs text-aviso">{p.retenido} retenida{p.retenido === 1 ? "" : "s"}</div>}
+                  {verCompras && <EnCompras p={p} />}
                 </div>
               </div>
               <div className="mt-1.5 flex items-center gap-2 text-sm">

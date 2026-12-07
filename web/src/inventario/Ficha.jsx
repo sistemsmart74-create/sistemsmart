@@ -25,15 +25,16 @@ export default function Ficha({ id }) {
     try {
       const pieza = await q(db.from("piezas").select("*").eq("id", id).maybeSingle());
       if (!pieza) return setD({ pieza: null });
-      const [retenciones, ventas, movimientos, costo, historial, devoluciones] = await Promise.all([
+      const [retenciones, ventas, movimientos, costo, historial, devoluciones, compras] = await Promise.all([
         q(db.from("vista_retenciones").select("*").eq("pieza_id", id).order("creado_en")),
         q(db.from("vista_ventas_pieza").select("*").eq("pieza_id", id).order("fecha", { ascending: false }).limit(50)),
         q(db.from("movimientos").select("*").eq("pieza_id", id).order("fecha", { ascending: false }).order("id", { ascending: false }).limit(50)),
         puede("costos") ? q(db.from("piezas_costos").select("*").eq("pieza_id", id).maybeSingle()) : undefined,
         perfil.es_admin ? q(db.from("historial").select("*").eq("registro_id", id).in("tabla", ["piezas", "piezas_costos"]).order("en", { ascending: false }).order("id", { ascending: false }).limit(50)) : null,
         q(db.from("vista_devoluciones_pieza").select("*").eq("pieza_id", id).order("fecha", { ascending: false }).limit(50)),
+        puede("entradas", "costos") ? q(db.rpc("pieza_compras", { p_pieza: Number(id) })) : null,
       ]);
-      setD({ pieza, retenciones, ventas, movimientos, costo, historial, devoluciones });
+      setD({ pieza, retenciones, ventas, movimientos, costo, historial, devoluciones, compras });
     } catch (e) {
       setError(e.message);
     }
@@ -135,6 +136,18 @@ export default function Ficha({ id }) {
                         fecha(v.fecha), <span className="tabular-nums">{v.cantidad}</span>, <span className="tabular-nums">{rd(v.precio)}</span>]} />
       </div>
 
+      {d.compras && (
+        <div className="mt-4">
+          <Tabla titulo={`Compras${resumenCompras(d.compras)}`} vacio="No está en compras ni se ha comprado."
+            columnas={["Dónde", "Documento", "Fecha", "Proveedor", "Cant.", "Costo"]} filas={d.compras}
+            fila={(c) => [<Insignia tono={ETAPAS[c.etapa].tono}>{ETAPAS[c.etapa].texto}</Insignia>,
+                          <Enlace a={ETAPAS[c.etapa].ruta(c.documento_id)} className="whitespace-nowrap font-mono underline underline-offset-4">{numeroDoc(ETAPAS[c.etapa].pre, c.numero)}</Enlace>,
+                          <>{fecha(c.fecha)}{c.llegada && <div className="text-xs text-suave">Llega {c.llegada.split("-").reverse().join("/")}</div>}</>,
+                          c.proveedor ?? <span className="text-suave">—</span>, <b className="tabular-nums">{c.cantidad}</b>,
+                          <span className="whitespace-nowrap tabular-nums">{c.costo == null ? "—" : c.moneda === "USD" ? `US$ ${Number(c.costo).toLocaleString("es-DO", { minimumFractionDigits: 2 })}` : rd(c.costo)}</span>]} />
+        </div>
+      )}
+
       <div className="mt-4">
         <Tabla titulo={`Devoluciones${d.devoluciones.length ? ` · ${d.devoluciones.filter((x) => !x.anulada).reduce((s, x) => s + x.cantidad, 0)} unidad(es)` : ""}`} vacio="Nadie la ha devuelto."
           columnas={["Devolución", "Fecha", "Cliente", "Cant.", "Por qué la devolvieron", "Inventario"]} filas={d.devoluciones}
@@ -169,6 +182,20 @@ export default function Ficha({ id }) {
       {costear && <CostoMargen pieza={p} costo={d.costo} onCerrar={() => setCostear(false)} onGuardado={cargar} />}
     </>
   );
+}
+
+// Recorrido de la pieza en compras (pieza_compras).
+const ETAPAS = {
+  cotizar: { texto: "A cotizar", tono: "gris", pre: "C", ruta: (id) => `/compras/cotizaciones/${id}` },
+  backorder: { texto: "BackOrder", tono: "aviso", pre: "BO", ruta: (id) => `/compras/backorders/${id}` },
+  en_camino: { texto: "En camino", tono: "oscuro", pre: "OC", ruta: (id) => `/compras/${id}` },
+  recibida: { texto: "Comprada", tono: "ok", pre: "OC", ruta: (id) => `/compras/${id}` },
+};
+function resumenCompras(cs) {
+  const suma = (e) => cs.filter((c) => c.etapa === e).reduce((s, c) => s + c.cantidad, 0);
+  const partes = [["cotizar", "a cotizar"], ["backorder", "en backorder"], ["en_camino", "en camino"]]
+    .map(([e, t]) => suma(e) && `${suma(e)} ${t}`).filter(Boolean);
+  return partes.length ? ` · ${partes.join(" · ")}` : "";
 }
 
 const ETIQUETAS = { nombre: "Descripción", referencia: "Referencia", codigo_alterno: "Código alterno", marca_id: "Marca",

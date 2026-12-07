@@ -3,9 +3,10 @@ import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { Enlace, ir } from "../lib/ruta";
 import { anios, fecha, nombreCalidad, numeroDoc, pct, rd } from "../lib/formato";
-import { Campo, Cargando, MensajeError, Vacio } from "../lib/ui";
+import { Aviso, Campo, Cargando, MensajeError, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
 import { ESTADOS_ORDEN } from "./Ordenes";
+import RecibirOrdenada from "./Recibir";
 import { PanelFiltros, filtrosRpc, filtrosVacios, hayFiltros } from "../inventario/filtros";
 import { leerLineasOrden } from "../inventario/excelInventario";
 import { celdasDeExcel, descargarPlantillaOrden } from "../inventario/exportarInventario";
@@ -23,6 +24,8 @@ export default function Orden({ id }) {
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState("");
   const [avisoImport, setAvisoImport] = useState(null);
+  const [recibir, setRecibir] = useState(false);
+  const [recibida, setRecibida] = useState(null);
 
   /** Agrega (o actualiza) líneas desde un Excel: busca cada referencia en el inventario. */
   async function importarExcel(archivo) {
@@ -187,7 +190,7 @@ export default function Orden({ id }) {
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{id ? `Orden ${numeroDoc("OC", orden.numero)}` : "Nueva orden de compra"}</h1>
         <span className={`rounded px-2 py-0.5 text-xs font-medium ${estado?.clase}`}>{estado?.texto}</span>
-        {orden.enviada_en && <span className="text-sm text-suave">Enviada el {fecha(orden.enviada_en)} por {orden.enviada_nombre}</span>}
+        {orden.enviada_en && <span className="text-sm text-suave">{orden.backorder_id ? "Recibida" : "Enviada"} el {fecha(orden.enviada_en)} por {orden.enviada_nombre}{orden.tasa && ` · tasa RD$ ${Number(orden.tasa).toLocaleString("es-DO")} por US$`}</span>}
       </div>
 
       {ordenada && (
@@ -196,7 +199,20 @@ export default function Orden({ id }) {
           <span>Llegada estimada: <b>{orden.llegada ? orden.llegada.split("-").reverse().join("/") : "—"}</b></span>
           {orden.backorder_id && <Enlace a={`/compras/backorders/${orden.backorder_id}`} className="underline decoration-zinc-300 underline-offset-4">Ver el backorder</Enlace>}
           <span className="text-suave">En camino: todavía no está en el inventario. El precio de venta se pone al recibirla.</span>
+          {verCostos && puede("entradas") && !recibir && (
+            <button className="btn-primario ml-auto" onClick={() => setRecibir(true)}><Icono nombre="caja" />Recibir la orden</button>
+          )}
         </div>
+      )}
+      {recibida && (
+        <Aviso tono="ok" titulo="Orden recibida">
+          Entraron {recibida.unidades} unidades al inventario con su costo, margen y precio de venta.
+          {recibida.faltan > 0 && ` ${recibida.faltan} no llegaron y volvieron al backorder.`}
+        </Aviso>
+      )}
+      {ordenada && recibir && (
+        <RecibirOrdenada orden={orden} onCancelar={() => setRecibir(false)}
+          onListo={async (r) => { setRecibir(false); setRecibida(r); await cargar(); }} />
       )}
       <section className="tarjeta mb-4 grid gap-4 p-4 sm:grid-cols-3">
         <Campo etiqueta="Proveedor">
@@ -212,7 +228,7 @@ export default function Orden({ id }) {
         <Campo etiqueta="Notas"><input className="campo" value={cab.notas} onChange={(e) => setCab({ ...cab, notas: e.target.value })} disabled={!editable} /></Campo>
       </section>
 
-      <section className="tarjeta overflow-hidden">
+      {!recibir && <section className="tarjeta overflow-hidden">
         {editable && (
           <AgregarArticulos onElegir={agregar} verCostos={verCostos} enOrden={new Set(lineas.map((l) => l.pieza_id))}
             abiertoInicial={!id} onImportar={importarExcel} importando={ocupado === "importar"} />
@@ -283,10 +299,10 @@ export default function Orden({ id }) {
             </table>
           </div>
         )}
-      </section>
+      </section>}
 
       <div className="mt-4"><MensajeError>{error}</MensajeError></div>
-      {ordenada && verCostos && puede("entradas") && (
+      {ordenada && !recibir && verCostos && puede("entradas") && (
         <div className="mt-4 flex justify-end">
           <button className="btn-fantasma text-error" onClick={() => accion("anular")} disabled={!!ocupado}>{ocupado === "anular" ? "Anulando…" : "Anular (vuelve al backorder)"}</button>
         </div>

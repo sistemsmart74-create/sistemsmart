@@ -77,11 +77,12 @@ viejo: Existencia · Vendidas · A cotizar · BackOrder · Ordenadas · Sugerida
   el próximo contenedor, qué cambió de precio, qué no se reconoce, qué viene de más → `backorder_ordenar` crea la orden
   de compra en estado **ordenada** (en camino, moneda del proveedor, llegada) y suma lo despachado.
   `ordenada_anular` devuelve las cantidades al backorder. La ordenada no toca el inventario ni la contabilidad.
-- **Fase 3: recibir la ordenada.** La orden **ordenada / en camino** (fase 2) se recibe; al recibirla entra al inventario con la **tasa
+- **Fase 3: recibir la ordenada.** ✅ (`0022`, 7-dic-2026) La orden **ordenada / en camino** (fase 2) se recibe; al recibirla entra al inventario con la **tasa
   del dólar del día de la entrada**. Costo RD$ = USD × tasa. El precio de venta sale del **último margen de cada
   pieza** (así, si el flete o la importación cambian el costo, el margen se mantiene); el admin puede cambiar margen y
   precio. **Aviso** si el margen pasa de 100 % o baja de 80 %. Ficha de la pieza: compras (cuándo, a quién, cuánto),
-  backorder y en camino. Filtros del buscador: en backorder, cotizadas, vendidas / no vendidas.
+  backorder y en camino. Filtros del buscador: a cotizar, en backorder, en camino (vendidas / no vendidas: pendiente).
+  Lo que no llega vuelve al backorder. Pendiente: flete y gastos de importación prorrateados en el costo.
 - **Fase 4 (después): cuentas por pagar** (factura de compra a crédito, vence, pagos, estado de cuenta, 606).
 - Más adelante: varios almacenes.
 
