@@ -255,6 +255,24 @@ editar_ubicacion · **Caja** = facturar, cobros, gastos · **Contabilidad** = co
 9. **Extras:** plantilla también para la factura (ofrecida, sin respuesta), etiquetas QR, conteo físico,
    devoluciones, alertas de retención vencida y stock mínimo.
 
+## Implementación LBC con datos de Expherto (8-dic-2026)
+- **Hecho:** almacenes PRINCIPAL y HERRERA (antes «Haina»), órdenes de venta OC + transferencias TR (`0029`); transferencias de
+  abastecimiento TA con numeración propia (`0030`); vendedores, comisiones, código de Expherto, carga y reinicio (`0031`).
+- **Vendedores que pasan:** JOEL (GERONIMO, 0033), MELFIS (0017), KELVIN (0028), EDWARD (NOESI, 0013; en Expherto sin % de comisión),
+  LUIS BISONO (0027). Otras personas del equipo (usuarios, no vendedores): almacén ODALIS, OTONIEL, TONY, FELIX; caja SAMUEL.
+- **Comisiones como en Expherto** (`cc_vendedores`, tabla `comisiones`): contado % (vend_porciento_fco), cobro de crédito por días
+  desde la factura (0-30 … 121+), tarjeta; base = cobrado sin ITBIS (data_calculable).
+- **Descuento fijo por cliente:** 783 clientes; el conduce lo aplica solo (`conduces.descuento` = el del cliente). Solo un nivel
+  de precio (precio 1 = `merc_importe_1`, sin ITBIS); las listas de precio de Expherto no se traen.
+- **Carga:** `scripts/expherto_exportar.ps1` → `backup/migracion/expherto.json` (fuera del repo) → Plataforma › Datos del sistema
+  anterior (superusuario). Ensayo local `node scripts/probar_migracion.mjs`: 10,207 piezas, PRINCIPAL 23,840 u. / HERRERA 15,299 u.
+  (cuadra con Expherto), 5,169 clientes, 889 proveedores, ~20 s. Reinicio: Plataforma › Reiniciar empresa (escribir el código).
+- **Falta de la migración:** saldos de CxC por factura pendiente y de CxP (cómo representarlos sin romper la numeración de facturas),
+  historial de consulta (ventas, compras, devoluciones de 5–10 años; compras desde 2023 se perdieron por el hackeo), reemplazos y
+  código de barras.
+- **LO ÚLTIMO POR HACER — Seguridad y respaldos** (ya perdieron información por un hackeo): un respaldo diario propio descargado
+  fuera de Supabase (además de los del plan), y verificación en dos pasos para el admin y el superusuario.
+
 ## Estado al 3-dic-2026 (para continuar)
 - (3-dic, tarde) Devoluciones, notas de crédito, bitácora/cierre/cotejos de clientes, editar conduce, etiquetas y menú en cascada
   (`0010`, 273 comprobaciones bien). Al publicar se aplican 0001–0010.

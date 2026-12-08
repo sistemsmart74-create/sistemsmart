@@ -26,14 +26,17 @@ export default function Conduce({ id }) {
     try {
       const c = await q(db.from("vista_conduces").select("*").eq("id", id).maybeSingle());
       if (!c) return setD({ noExiste: true });
-      const [lineas, cliente, cambios, orden] = await Promise.all([
+      const [lineas, cliente, cambios, orden, vend] = await Promise.all([
         q(db.from("conduce_lineas").select("*").eq("conduce_id", id).order("id")),
         q(db.from("clientes").select("*").eq("id", c.cliente_id).maybeSingle()),
         q(db.from("vista_conduce_cambios").select("*").eq("conduce_id", id).order("en", { ascending: false })),
         q(db.from("pedidos").select("id, numero").eq("conduce_id", id).maybeSingle()),
+        q(db.from("conduces").select("vendedor_id").eq("id", id).maybeSingle())
+          .then((x) => (x?.vendedor_id ? q(db.from("vendedores").select("nombre").eq("id", x.vendedor_id).maybeSingle()) : null))
+          .then((v) => ({ vendedor: v })),
       ]);
       const piezas = lineas.length ? await q(db.from("piezas").select("id, referencia, nombre, codigo_alterno, marca_id, modelo_id, anio_desde, anio_hasta, ubicacion, calidad").in("id", lineas.map((l) => l.pieza_id))) : [];
-      setD({ c, cliente, cambios, orden, lineas: lineas.map((l) => ({ ...l, ...piezas.find((p) => p.id === l.pieza_id), id: l.id })) });
+      setD({ c, cliente, cambios, orden, vendedor: vend?.vendedor?.nombre, lineas: lineas.map((l) => ({ ...l, ...piezas.find((p) => p.id === l.pieza_id), id: l.id })) });
     } catch (e) { setError(e.message); }
   }
   useEffect(() => { cargar(); }, [id]);
@@ -72,7 +75,7 @@ export default function Conduce({ id }) {
         <div className="mb-5 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">Conduce {numeroDoc("C", c.numero)}</h1>
           <EstadoConduce estado={c.estado} />
-          <span className="text-sm text-suave">Registró {c.creado_nombre} · {fecha(c.creado_en)}</span>
+          <span className="text-sm text-suave">Registró {c.creado_nombre} · {fecha(c.creado_en)}{d.vendedor && ` · Vendedor: ${d.vendedor}`}</span>
           {d.orden && <Enlace a={`/ventas/ordenes/${d.orden.id}`} className="font-mono text-sm underline decoration-zinc-300 underline-offset-4">Orden {numeroDoc("OC", d.orden.numero)}</Enlace>}
         </div>
 

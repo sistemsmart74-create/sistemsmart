@@ -164,6 +164,13 @@ select caja_chica_egreso((select id from cajas_chicas where estado = 'abierta'),
 select caja_chica_egreso((select id from cajas_chicas where estado = 'abierta'), 'Comida', 'Almuerzo para el equipo', 325);
 select caja_chica_egreso((select id from cajas_chicas where estado = 'abierta'), 'Transporte', 'Pasajes para repartos varios', 200);
 
+-- Vendedores (0031): María entra con su usuario; Kelvin lleva la cartera de dos clientes.
+select vendedor_guardar(null, '{"nombre": "María Ventas", "usuario_id": "00000000-0000-0000-0000-0000000000a2", "com_contado": 3,
+  "com_tarjeta": 2, "com_0_30": 2, "com_31_45": 2, "com_46_60": 2, "com_61_90": 2, "com_91_120": 2, "com_121": 2}');
+select vendedor_guardar(null, '{"nombre": "Kelvin Cuello", "com_contado": 3, "com_tarjeta": 2, "com_0_30": 2, "com_31_45": 2,
+  "com_46_60": 2, "com_61_90": 2, "com_91_120": 2, "com_121": 2}');
+update clientes set vendedor_id = (select id from vendedores where nombre = 'KELVIN CUELLO') where codigo in (1, 3);
+
 -- Almacenes (0029): HERRERA con su mercancía y sus ubicaciones, y una orden (OC) esperando transferencia.
 select almacen_guardar(null, 'Herrera');
 select ajuste_registrar('entrada', 'Mercancía que está en el almacén de Herrera',

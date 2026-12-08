@@ -70,9 +70,9 @@ export function Ordenes() {
                   <td className="px-4 py-2.5">{p.cliente_nombre}</td>
                   <td className="px-4 py-2.5"><EstadoOrden p={p} />{p.conduce_numero && <span className="ml-2 font-mono text-xs text-suave">{numeroDoc("C", p.conduce_numero)}</span>}</td>
                   <td className="px-4 py-2.5">{p.traslado_id ? <span className="font-mono text-xs">{numeroDoc("TR", p.numero)} <span className="font-sans text-suave">{ESTADO_TR[p.traslado_estado]?.toLowerCase()}</span></span> : <span className="text-suave">—</span>}</td>
-                  <td className="px-4 py-2.5 text-suave">{p.creado_nombre ?? "—"}</td>
+                  <td className="px-4 py-2.5 text-suave">{p.vendedor_nombre ?? p.creado_nombre ?? "—"}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums">{p.unidades}</td>
-                  <td className="num px-4 py-2.5 font-medium">{rd(p.total)}</td>
+                  <td className="num px-4 py-2.5 font-medium">{rd(p.total_neto ?? p.total)}</td>
                 </tr>
               ))}
             </tbody>
@@ -193,7 +193,15 @@ export function NuevaOrden({ editar = null }) {
 
       <div className="mt-4 grid gap-4 md:grid-cols-[1fr_16rem]">
         <Campo etiqueta="Notas (opcional)"><input className="campo" value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="Ej.: pasa a buscarlo en la tarde" /></Campo>
-        <div className="tarjeta flex items-center justify-between p-4 text-sm"><span className="text-suave">Total (precio de lista)</span><span className="text-base font-semibold tabular-nums">{rd(total)}</span></div>
+        <div className="tarjeta space-y-1 p-4 text-sm">
+          {Number(cliente?.descuento) > 0 ? (
+            <>
+              <div className="flex justify-between"><span className="text-suave">Precio de lista</span><span className="tabular-nums">{rd(total)}</span></div>
+              <div className="flex justify-between"><span className="text-suave">Descuento del cliente ({Number(cliente.descuento)} %)</span><span className="tabular-nums">−{rd(total * Number(cliente.descuento) / 100)}</span></div>
+              <div className="flex justify-between border-t border-borde pt-1"><span className="font-medium">Total</span><span className="text-base font-semibold tabular-nums">{rd(total * (1 - Number(cliente.descuento) / 100))}</span></div>
+            </>
+          ) : <div className="flex justify-between"><span className="text-suave">Total</span><span className="text-base font-semibold tabular-nums">{rd(total)}</span></div>}
+        </div>
       </div>
       <div className="mt-4"><MensajeError>{error}</MensajeError></div>
       <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
@@ -250,7 +258,8 @@ export function Orden({ id }) {
 
       <section className="tarjeta mb-4 flex flex-wrap items-center gap-x-8 gap-y-2 p-4 text-sm">
         <div><div className="rotulo">Cliente</div><Enlace a={`/clientes/${p.cliente_id}`} className="font-medium underline decoration-zinc-300 underline-offset-4">{p.cliente_nombre}</Enlace> <span className="font-mono text-suave">{codigoCliente(p.cliente_codigo)}</span></div>
-        <div><div className="rotulo">Vendedor</div>{p.creado_nombre ?? "—"}</div>
+        <div><div className="rotulo">Vendedor</div>{p.vendedor_nombre ?? "—"}{p.creado_nombre && p.creado_nombre !== p.vendedor_nombre && <span className="text-suave"> · la hizo {p.creado_nombre}</span>}</div>
+        {Number(p.descuento) > 0 && <div><div className="rotulo">Descuento del cliente</div>{Number(p.descuento)} % · total {rd(p.total_neto)}</div>}
         {p.traslado_id && <div><div className="rotulo">Transferencia</div><Enlace a={`/inventario/transferencias/${p.traslado_id}`} className="font-mono font-medium underline decoration-zinc-300 underline-offset-4">{numeroDoc("TR", p.numero)}</Enlace> <span className="text-suave">desde {nombreCorto(p.origen)} · {ESTADO_TR[p.traslado_estado]?.toLowerCase()}</span></div>}
         {p.conduce_id && <div><div className="rotulo">Conduce</div><Enlace a={`/conduces/${p.conduce_id}`} className="font-mono font-medium underline decoration-zinc-300 underline-offset-4">{numeroDoc("C", p.conduce_numero)}</Enlace></div>}
         {p.notas && <div><div className="rotulo">Notas</div>{p.notas}</div>}

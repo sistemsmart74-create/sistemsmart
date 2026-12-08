@@ -60,6 +60,10 @@ export function modulos({ puede, perfil, articulo, opciones = {} }) {
           { a: "/clientes", texto: "Cartera de clientes", desc: "Incidencias, crédito y cierre" },
           { a: "/clientes/cotejo", texto: "Exportar y cotejar", desc: "Excel de la cartera; comparar con otro archivo o la DGII" },
         ] },
+        { texto: "Vendedores", icono: "usuario", hijos: [
+          { a: "/ventas/vendedores", texto: "Vendedores", desc: "Usuario de cada uno y % de comisión" },
+          puede("finanzas") && { a: "/ventas/comisiones", texto: "Comisiones", desc: "Por vendedor: contado y cobros por días" },
+        ] },
         { texto: "Devoluciones", icono: "devolucion", hijos: [
           puede("devoluciones") && { a: "/ventas/devoluciones/nueva", texto: "Registrar devolución", desc: "Desde el número de factura" },
           { a: "/ventas/devoluciones", texto: "Consultar devoluciones" },

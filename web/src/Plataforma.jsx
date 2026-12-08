@@ -4,6 +4,7 @@ import { CAMPOS_BASE, OPCIONES_BASE } from "./lib/sesion";
 import { Campo, Cargando, MensajeError, Titulo } from "./lib/ui";
 import Icono from "./lib/Icono";
 import { NuevoUsuario } from "./usuarios/Usuarios";
+import Migracion from "./plataforma/Migracion";
 
 // SUPERUSUARIO de la plataforma (quien vende AlmacenSmart): da de alta empresas y decide,
 // para cada una, cómo se llaman los campos y cuáles se usan. No ve los datos de las empresas.
@@ -54,6 +55,7 @@ export default function Plataforma() {
             <AdminEmpresa empresa={empresa} />
             <ConfigOpciones key={`o${empresa.id}`} empresa={empresa} onGuardado={cargar} />
             <ConfigCampos key={empresa.id} empresa={empresa} onGuardado={cargar} />
+            <Migracion key={`m${empresa.id}`} empresa={empresa} />
           </div>
         )}
       </div>

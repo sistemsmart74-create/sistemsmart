@@ -1,3 +1,4 @@
+import { useVendedores } from "../ventas/Vendedores";
 import { useEffect, useRef, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
@@ -160,6 +161,14 @@ export function FormCliente({ cliente, nombreInicial = "", onCerrar, onGuardado 
           <input className="campo tabular-nums" value={f.descuento} onChange={cambiar("descuento")} inputMode="decimal" disabled={!pDesc} />
         </Campo>
         <Campo etiqueta="Notas"><input className="campo" value={f.notas} onChange={cambiar("notas")} /></Campo>
+        {vendedores?.length > 0 && (
+          <Campo etiqueta="Vendedor" ayuda="Lleva sus ventas cuando quien hace el conduce no es vendedor.">
+            <select className="campo" value={f.vendedor_id} onChange={cambiar("vendedor_id")}>
+              <option value="">— Sin vendedor —</option>
+              {vendedores.filter((v) => v.activo || String(v.id) === f.vendedor_id).map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+            </select>
+          </Campo>
+        )}
         <Campo etiqueta="Límite de crédito (RD$)" ayuda={pCred ? "0 = solo de contado." : "Lo aprueba quien tiene el permiso de finanzas."}>
           <input className="campo tabular-nums" value={f.credito_limite} onChange={cambiar("credito_limite")} inputMode="decimal" disabled={!pCred} />
         </Campo>
