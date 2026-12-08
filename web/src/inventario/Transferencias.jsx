@@ -5,19 +5,19 @@ import { Enlace, ir } from "../lib/ruta";
 import { anios, fecha, nombreCalidad, numeroDoc } from "../lib/formato";
 import { Aviso, Campo, Cargando, Insignia, MensajeError, Pildoras, Titulo, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
-import { ESTADO_TR, PedirMotivo, QuitarPiezas } from "../ventas/Ordenes";
+import { ESTADO_TR, PedirMotivo, QuitarPiezas } from "../ventas/Pedidos";
 import ElegirPieza from "./ElegirPieza";
 import { nombreCorto, useAlmacenes } from "./almacenes";
 
 // TRANSFERENCIAS entre almacenes (tabla `traslados`, 0029–0030). Dos tipos, con numeración distinta:
-// · De VENTA (TR): nace al aplicar una orden (OC) con el MISMO número; el origen (HERRERA) la
-//   imprime y la pone en camino; el principal da el recibido y sigue apartada para la orden.
+// · De VENTA (TR): nace al aplicar un pedido (PD) con el MISMO número; el origen (HERRERA) la
+//   imprime y la pone en camino; el principal da el recibido y sigue apartada para el pedido.
 // · De ABASTECIMIENTO (TA): la hace el almacén para surtir otro almacén, con numeración PROPIA;
 //   al recibirla la mercancía queda libre en el destino.
 
 const TONO = { en_proceso: "aviso", en_camino: "oscuro", recibida: "ok", anulada: "gris" };
 const TIPO = {
-  venta: { titulo: "Transferencias de órdenes de venta", corto: "TR", ruta: "/inventario/transferencias" },
+  venta: { titulo: "Transferencias de pedidos", corto: "TR", ruta: "/inventario/transferencias" },
   abastecimiento: { titulo: "Transferencias de abastecimiento", corto: "TA", ruta: "/inventario/abastecimiento" },
 };
 
@@ -40,7 +40,7 @@ export function Transferencias({ tipo = "venta" }) {
         <button className="btn-primario" onClick={() => ir("/inventario/abastecimiento/nueva")}><Icono nombre="mas" />Nueva transferencia</button>
       )}>{TIPO[tipo].titulo}</Titulo>
       <p className="-mt-3 mb-4 text-sm text-suave">
-        {venta ? "Las pide el vendedor al aplicar una orden: TR-00001 es la de la orden OC-00001. Al recibirlas siguen apartadas para la orden."
+        {venta ? "Las pide el vendedor al aplicar un pedido: TR-00001 es la del pedido PD-00001. Al recibirlas siguen apartadas para el pedido."
           : "Las hace el almacén para surtir otro almacén, con su propia numeración (TA-00001…). Al recibirlas la mercancía queda disponible en el destino."}
       </p>
       <Pildoras valor={ver} onCambiar={setVer} opciones={[
@@ -52,7 +52,7 @@ export function Transferencias({ tipo = "venta" }) {
         <section className="tarjeta overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="border-b border-borde bg-zinc-50 text-left">
-              {["Transferencia", "Fecha", "De → a", venta ? "Cliente (orden)" : "Notas", "Estado", "Impresa"].map((x) => <th key={x} className="rotulo px-4 py-2.5">{x}</th>)}
+              {["Transferencia", "Fecha", "De → a", venta ? "Cliente (pedido)" : "Notas", "Estado", "Impresa"].map((x) => <th key={x} className="rotulo px-4 py-2.5">{x}</th>)}
               <th className="rotulo px-4 py-2.5 text-right">Unidades</th>
             </tr></thead>
             <tbody>
@@ -61,7 +61,7 @@ export function Transferencias({ tipo = "venta" }) {
                   <td className="px-4 py-2.5"><Enlace a={`/inventario/transferencias/${t.id}`} className="font-mono font-medium underline decoration-zinc-300 underline-offset-4">{t.documento}</Enlace></td>
                   <td className="whitespace-nowrap px-4 py-2.5">{fecha(t.creada_en)}</td>
                   <td className="whitespace-nowrap px-4 py-2.5">{nombreCorto(t.origen)} → {nombreCorto(t.destino)}</td>
-                  <td className="px-4 py-2.5">{venta ? <>{t.cliente_nombre} <span className="font-mono text-xs text-suave">{numeroDoc("OC", t.numero)}</span></> : <span className="text-suave">{t.notas ?? "—"}</span>}</td>
+                  <td className="px-4 py-2.5">{venta ? <>{t.cliente_nombre} <span className="font-mono text-xs text-suave">{numeroDoc("PD", t.numero)}</span></> : <span className="text-suave">{t.notas ?? "—"}</span>}</td>
                   <td className="px-4 py-2.5"><Insignia tono={TONO[t.estado]}>{ESTADO_TR[t.estado]}</Insignia></td>
                   <td className="px-4 py-2.5 text-suave">{t.impresiones > 0 ? `Sí (${t.impresiones})` : "No"}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums">{t.unidades}{t.unidades !== t.pedidas && <span className="ml-1 text-xs text-error">de {t.pedidas}</span>}</td>
@@ -127,11 +127,11 @@ export function Transferencia({ id }) {
   return (
     <>
       <div className="no-imprimir">
-        <button className="btn-fantasma -ml-2.5 mb-3" onClick={() => ir(TIPO[t.tipo].ruta)}><Icono nombre="volver" />{venta ? "Transferencias de órdenes" : "Transferencias de abastecimiento"}</button>
-        <Titulo antetitulo={`Transferencia ${venta ? "de orden de venta" : "de abastecimiento"} · ${fecha(t.creada_en)}`} acciones={<Insignia tono={TONO[t.estado]}>{ESTADO_TR[t.estado]}</Insignia>}>{t.documento}</Titulo>
+        <button className="btn-fantasma -ml-2.5 mb-3" onClick={() => ir(TIPO[t.tipo].ruta)}><Icono nombre="volver" />{venta ? "Transferencias de pedidos" : "Transferencias de abastecimiento"}</button>
+        <Titulo antetitulo={`Transferencia ${venta ? "de pedido" : "de abastecimiento"} · ${fecha(t.creada_en)}`} acciones={<Insignia tono={TONO[t.estado]}>{ESTADO_TR[t.estado]}</Insignia>}>{t.documento}</Titulo>
         <section className="tarjeta mb-4 flex flex-wrap gap-x-8 gap-y-2 p-4 text-sm">
           <div><div className="rotulo">De → a</div><span className="font-medium">{t.origen} → {t.destino}</span></div>
-          {venta && <div><div className="rotulo">Orden</div><Enlace a={`/ventas/ordenes/${t.pedido_id}`} className="font-mono font-medium underline decoration-zinc-300 underline-offset-4">{numeroDoc("OC", t.numero)}</Enlace> <span className="text-suave">{t.cliente_nombre}</span></div>}
+          {venta && <div><div className="rotulo">Pedido</div><Enlace a={`/ventas/pedidos/${t.pedido_id}`} className="font-mono font-medium underline decoration-zinc-300 underline-offset-4">{numeroDoc("PD", t.numero)}</Enlace> <span className="text-suave">{t.cliente_nombre}</span></div>}
           <div><div className="rotulo">{venta ? "Pidió" : "Creó"}</div>{t.creada_nombre ?? "—"}</div>
           {t.notas && <div><div className="rotulo">Notas</div>{t.notas}</div>}
           {t.en_camino_en && <div><div className="rotulo">En camino</div>{fecha(t.en_camino_en)} · {t.en_camino_nombre ?? "—"}</div>}
@@ -147,7 +147,7 @@ export function Transferencia({ id }) {
       {/* Hoja impresa y tabla en pantalla */}
       <div className="solo-imprimir mb-4">
         <div className="text-lg font-bold">{empresa?.nombre}</div>
-        <div className="text-xl font-bold">Transferencia {t.documento}{venta ? ` · Orden ${numeroDoc("OC", t.numero)}` : " · Abastecimiento"}</div>
+        <div className="text-xl font-bold">Transferencia {t.documento}{venta ? ` · Pedido ${numeroDoc("PD", t.numero)}` : " · Abastecimiento"}</div>
         <div>{t.origen} → {t.destino} · {fecha(t.creada_en)}{venta ? ` · Cliente: ${t.cliente_nombre}` : ""} · {venta ? "Pidió" : "Creó"}: {t.creada_nombre ?? "—"}</div>
         {t.notas && <div>Notas: {t.notas}</div>}
       </div>
@@ -208,7 +208,7 @@ export function Transferencia({ id }) {
       )}
 
       {ventana === "sacar" && <QuitarPiezas lineas={van} titulo={`Sacar piezas de ${t.documento}`}
-        ayuda={venta ? "Para lo que se extravió o no se puede mandar. Lo sacado deja de estar apartado en el almacén de origen; el vendedor lo quita de la orden antes del conduce."
+        ayuda={venta ? "Para lo que se extravió o no se puede mandar. Lo sacado deja de estar apartado en el almacén de origen; el vendedor lo quita del pedido antes del conduce."
           : "Para lo que se extravió o no se puede mandar. Lo sacado deja de estar apartado en el almacén de origen."}
         onCerrar={() => setVentana(null)} trabajando={trabajando}
         onOk={(ls, m) => hacer("traslado_editar", { p_tr: id, p_lineas: ls, p_motivo: m })} />}

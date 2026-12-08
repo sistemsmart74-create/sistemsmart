@@ -157,7 +157,7 @@ export default function Ficha({ id }) {
             <Cifra t="Retenido" n={p.retenido} />
             <Cifra t="Disponible" n={disponible} fuerte tono={disponible <= 0 ? "text-zinc-400" : disponible <= p.stock_minimo ? "text-aviso" : "text-ok"} />
           </div>
-          <p className="mt-3 text-xs text-suave">Disponible = existencia − retenido en conduces y órdenes sin facturar.</p>
+          <p className="mt-3 text-xs text-suave">Disponible = existencia − retenido en conduces y pedidos sin facturar.</p>
           {d.almacenes.length > 1 && <PorAlmacenFicha pieza={p} almacenes={d.almacenes} existencias={d.existencias} onCambio={cargar} />}
           {d.costo !== undefined && (
             <div className="mt-4 border-t border-borde pt-4">

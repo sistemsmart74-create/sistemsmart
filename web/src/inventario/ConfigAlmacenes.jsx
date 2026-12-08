@@ -4,7 +4,7 @@ import { Cargando, Insignia, MensajeError } from "../lib/ui";
 import Icono from "../lib/Icono";
 
 // Configuración → Almacenes (solo el admin, 0029). El PRINCIPAL siempre existe y no se desactiva;
-// los demás (p. ej. HERRERA) surten las transferencias de las órdenes. Desactivar exige que esté vacío.
+// los demás (p. ej. HERRERA) surten las transferencias de los pedidos. Desactivar exige que esté vacío.
 export function Almacenes() {
   const [lista, setLista] = useState(null);
   const [nuevo, setNuevo] = useState("");

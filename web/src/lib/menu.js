@@ -26,7 +26,7 @@ export function modulos({ puede, perfil, articulo, opciones = {} }) {
           { a: "/inventario/movimientos", texto: "Movimientos (kardex)" },
         ] },
         (opciones.ordenes || puede("transferencias", "recibir_transferencias")) && { texto: "Transferencias", icono: "enviar", hijos: [
-          { a: "/inventario/transferencias", texto: "De órdenes de venta (TR)", desc: "Las pide el vendedor con la OC; mismo número" },
+          { a: "/inventario/transferencias", texto: "De pedidos (TR)", desc: "Las pide el vendedor con el pedido; mismo número" },
           puede("transferencias", "recibir_transferencias") && { a: "/inventario/abastecimiento/nueva", texto: "Nueva de abastecimiento", desc: "El almacén surte a otro almacén" },
           { a: "/inventario/abastecimiento", texto: "De abastecimiento (TA)", desc: "Numeración propia: TA-00001…" },
         ] },
@@ -38,9 +38,9 @@ export function modulos({ puede, perfil, articulo, opciones = {} }) {
       // La facturación vive en Ventas aunque sus direcciones sigan en /finanzas (no se rompen enlaces guardados).
       prefijos: ["/conduces", "/clientes", "/ventas", "/facturas", "/finanzas/facturar", "/finanzas/facturas", "/finanzas/caja-diaria", "/finanzas/cierres-caja"],
       opciones: [
-        opciones.ordenes && { texto: "Órdenes (OC)", icono: "nota", hijos: [
-          puede("conduces") && { a: "/ventas/ordenes/nueva", texto: "Nueva orden", desc: "Cliente y piezas; si falta en el principal, pide transferencia" },
-          { a: "/ventas/ordenes", texto: "Consultar órdenes", desc: "Esperando transferencia, listas para conduce" },
+        opciones.ordenes && { texto: "Pedidos", icono: "nota", hijos: [
+          puede("conduces") && { a: "/ventas/pedidos/nuevo", texto: "Nuevo pedido", desc: "Cliente y piezas; si falta en el principal, pide transferencia" },
+          { a: "/ventas/pedidos", texto: "Consultar pedidos", desc: "Esperando transferencia, listos para conduce" },
         ] },
         { texto: "Conduces", icono: "lista", hijos: [
           puede("conduces") && !opciones.ordenes && { a: "/conduces/nuevo", texto: "Nuevo conduce", desc: "Retiene las cantidades al crearlo" },

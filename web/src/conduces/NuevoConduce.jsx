@@ -89,9 +89,9 @@ export default function NuevoConduce({ editar = null }) {
   if (editar ? !puede("editar_conduces") : !puede("conduces")) return <Vacio titulo={editar ? "No tiene permiso para editar conduces" : "No tiene permiso para crear conduces"} />;
   if (!editar && opciones.ordenes) {
     return (
-      <Vacio icono="lista" titulo="El conduce sale de una orden (OC)">
-        Cree la orden con el cliente y las piezas; si algo está en otro almacén, la orden pide la transferencia.
-        <div className="mt-4"><button className="btn-primario" onClick={() => ir("/ventas/ordenes/nueva", { reemplazar: true })}><Icono nombre="mas" />Nueva orden</button></div>
+      <Vacio icono="lista" titulo="El conduce sale de un pedido">
+        Cree el pedido con el cliente y las piezas; si algo está en otro almacén, el pedido pide la transferencia.
+        <div className="mt-4"><button className="btn-primario" onClick={() => ir("/ventas/pedidos/nuevo", { reemplazar: true })}><Icono nombre="mas" />Nuevo pedido</button></div>
       </Vacio>
     );
   }

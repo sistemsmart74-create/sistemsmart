@@ -76,7 +76,7 @@ export default function Conduce({ id }) {
           <h1 className="text-2xl font-semibold tracking-tight">Conduce {numeroDoc("C", c.numero)}</h1>
           <EstadoConduce estado={c.estado} />
           <span className="text-sm text-suave">Registró {c.creado_nombre} · {fecha(c.creado_en)}{d.vendedor && ` · Vendedor: ${d.vendedor}`}</span>
-          {d.orden && <Enlace a={`/ventas/ordenes/${d.orden.id}`} className="font-mono text-sm underline decoration-zinc-300 underline-offset-4">Orden {numeroDoc("OC", d.orden.numero)}</Enlace>}
+          {d.orden && <Enlace a={`/ventas/pedidos/${d.orden.id}`} className="font-mono text-sm underline decoration-zinc-300 underline-offset-4">Pedido {numeroDoc("PD", d.orden.numero)}</Enlace>}
         </div>
 
         <div className="mb-4 flex flex-wrap gap-2">

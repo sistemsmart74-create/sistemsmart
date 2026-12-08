@@ -99,7 +99,7 @@ function Dashboard() {
               valor={rd(metricas.cobrado)}
               icono="cheque"
               color="green"
-              detalle={`${pct((metricas.cobrado / metricas.ventas) * 100)} del mes`}
+              detalle={metricas.ventas > 0 ? `${pct((metricas.cobrado / metricas.ventas) * 100)} del mes` : "Sin ventas este mes"}
             />
             <MetricaTarjeta
               titulo="Por Cobrar"

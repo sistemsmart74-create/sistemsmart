@@ -9,7 +9,7 @@ import { codigoCliente } from "../clientes/Clientes";
 import { AgregarPiezas, ElegirCliente } from "../conduces/NuevoConduce";
 import { nombreCorto, useAlmacenes } from "../inventario/almacenes";
 
-// ORDEN (OC, tabla `pedidos`, 0029): el vendedor pone cliente y piezas (borrador) → «Aplicar»
+// PEDIDO (PD, tabla `pedidos`, 0029/0033): el vendedor pone cliente y piezas (borrador) → «Aplicar»
 // retiene en el PRINCIPAL lo que hay ahí y pide el resto por transferencia (TR con el mismo número)
 // a otro almacén. Recibida la transferencia, «Generar conduce». Con la opción `ordenes`
 // (superusuario) todo conduce sale de aquí.
@@ -17,7 +17,7 @@ import { nombreCorto, useAlmacenes } from "../inventario/almacenes";
 const normal = (t) => (t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 export const ESTADO_TR = { en_proceso: "En proceso", en_camino: "En camino", recibida: "Recibida", anulada: "Anulada" };
 
-/** Qué le toca a la orden ahora (para la lista y el detalle). */
+/** Qué le toca al pedido ahora (para la lista y el detalle). */
 function situacion(p) {
   if (p.estado === "borrador") return { texto: "Borrador", tono: "contorno" };
   if (p.estado === "conducida") return { texto: "Con conduce", tono: "ok" };
@@ -27,13 +27,13 @@ function situacion(p) {
   return { texto: "Lista para conduce", tono: "oscuro" };
 }
 
-function EstadoOrden({ p }) {
+function EstadoPedido({ p }) {
   const s = situacion(p);
   return <Insignia tono={s.tono}>{s.texto}</Insignia>;
 }
 
-/** Lista de órdenes. */
-export function Ordenes() {
+/** Lista de pedidos. */
+export function Pedidos() {
   const { puede } = useSesion();
   const [ver, setVer] = useState("pendientes");
   const [texto, setTexto] = useState("");
@@ -49,7 +49,7 @@ export function Ordenes() {
 
   return (
     <>
-      <Titulo antetitulo="Ventas" acciones={puede("conduces") && <button className="btn-primario" onClick={() => ir("/ventas/ordenes/nueva")}><Icono nombre="mas" />Nueva orden</button>}>Órdenes (OC)</Titulo>
+      <Titulo antetitulo="Ventas" acciones={puede("conduces") && <button className="btn-primario" onClick={() => ir("/ventas/pedidos/nueva")}><Icono nombre="mas" />Nuevo pedido</button>}>Pedidos</Titulo>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <Pildoras valor={ver} onCambiar={setVer} opciones={[["pendientes", "Pendientes"], ["conducida", "Con conduce"], ["anulada", "Anuladas"], ["", "Todas"]]} />
         <input className="campo mb-4 max-w-xs" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Número o cliente" />
@@ -59,16 +59,16 @@ export function Ordenes() {
         <section className="tarjeta overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="border-b border-borde bg-zinc-50 text-left">
-              {["Orden", "Fecha", "Cliente", "Estado", "Transferencia", "Vendedor"].map((x) => <th key={x} className="rotulo px-4 py-2.5">{x}</th>)}
+              {["Pedido", "Fecha", "Cliente", "Estado", "Transferencia", "Vendedor"].map((x) => <th key={x} className="rotulo px-4 py-2.5">{x}</th>)}
               <th className="rotulo px-4 py-2.5 text-right">Unidades</th><th className="rotulo px-4 py-2.5 text-right">Total</th>
             </tr></thead>
             <tbody>
               {vistas.map((p) => (
                 <tr key={p.id} className="border-b border-borde last:border-0 hover:bg-zinc-50">
-                  <td className="px-4 py-2.5"><Enlace a={`/ventas/ordenes/${p.id}`} className="font-mono font-medium underline decoration-zinc-300 underline-offset-4">{numeroDoc("OC", p.numero)}</Enlace></td>
+                  <td className="px-4 py-2.5"><Enlace a={`/ventas/pedidos/${p.id}`} className="font-mono font-medium underline decoration-zinc-300 underline-offset-4">{numeroDoc("PD", p.numero)}</Enlace></td>
                   <td className="whitespace-nowrap px-4 py-2.5">{fecha(p.creado_en)}</td>
                   <td className="px-4 py-2.5">{p.cliente_nombre}</td>
-                  <td className="px-4 py-2.5"><EstadoOrden p={p} />{p.conduce_numero && <span className="ml-2 font-mono text-xs text-suave">{numeroDoc("C", p.conduce_numero)}</span>}</td>
+                  <td className="px-4 py-2.5"><EstadoPedido p={p} />{p.conduce_numero && <span className="ml-2 font-mono text-xs text-suave">{numeroDoc("C", p.conduce_numero)}</span>}</td>
                   <td className="px-4 py-2.5">{p.traslado_id ? <span className="font-mono text-xs">{numeroDoc("TR", p.numero)} <span className="font-sans text-suave">{ESTADO_TR[p.traslado_estado]?.toLowerCase()}</span></span> : <span className="text-suave">—</span>}</td>
                   <td className="px-4 py-2.5 text-suave">{p.vendedor_nombre ?? p.creado_nombre ?? "—"}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums">{p.unidades}</td>
@@ -83,8 +83,8 @@ export function Ordenes() {
   );
 }
 
-/** Nueva orden o cambiar un borrador. Se puede pedir hasta lo que hay sumando todos los almacenes. */
-export function NuevaOrden({ editar = null }) {
+/** Nuevo pedido o cambiar un borrador. Se puede pedir hasta lo que hay sumando todos los almacenes. */
+export function NuevoPedido({ editar = null }) {
   const { puede, articulo } = useSesion();
   const [original, setOriginal] = useState(editar ? null : {});
   const [cliente, setCliente] = useState(null);
@@ -98,8 +98,8 @@ export function NuevaOrden({ editar = null }) {
     (async () => {
       try {
         const p = await q(db.from("vista_pedidos").select("*").eq("id", editar).maybeSingle());
-        if (!p) return setOriginal({ error: "La orden no existe." });
-        if (p.estado !== "borrador") return setOriginal({ error: `La orden ya está ${p.estado}: solo se cambia el borrador.` });
+        if (!p) return setOriginal({ error: "El pedido no existe." });
+        if (p.estado !== "borrador") return setOriginal({ error: `El pedido ya está ${p.estado}: solo se cambia el borrador.` });
         const [ls, cli] = await Promise.all([
           q(db.from("vista_pedido_lineas").select("*").eq("pedido_id", editar).order("id")),
           q(db.from("clientes").select("*").eq("id", p.cliente_id).maybeSingle()),
@@ -132,9 +132,9 @@ export function NuevaOrden({ editar = null }) {
       }));
       if (aplicar) {
         try { await q(db.rpc("pedido_aplicar", { p_pedido: r.id })); }
-        catch (e) { return ir(`/ventas/ordenes/${r.id}?error=${encodeURIComponent(e.message)}`, { reemplazar: true }); }
+        catch (e) { return ir(`/ventas/pedidos/${r.id}?error=${encodeURIComponent(e.message)}`, { reemplazar: true }); }
       }
-      ir(`/ventas/ordenes/${r.id}`, { reemplazar: true });
+      ir(`/ventas/pedidos/${r.id}`, { reemplazar: true });
     } catch (e) { setError(e.message); }
     finally { setGuardando(false); }
   }
@@ -145,8 +145,8 @@ export function NuevaOrden({ editar = null }) {
 
   return (
     <>
-      <button className="btn-fantasma -ml-2.5 mb-3" onClick={() => ir(editar ? `/ventas/ordenes/${editar}` : "/ventas/ordenes")}><Icono nombre="volver" />{editar ? `Orden ${numeroDoc("OC", original.numero)}` : "Órdenes"}</button>
-      <h1 className="mb-1 text-2xl font-semibold tracking-tight">{editar ? `Cambiar orden ${numeroDoc("OC", original.numero)}` : "Nueva orden (OC)"}</h1>
+      <button className="btn-fantasma -ml-2.5 mb-3" onClick={() => ir(editar ? `/ventas/pedidos/${editar}` : "/ventas/pedidos")}><Icono nombre="volver" />{editar ? `Pedido ${numeroDoc("PD", original.numero)}` : "Pedidos"}</button>
+      <h1 className="mb-1 text-2xl font-semibold tracking-tight">{editar ? `Cambiar pedido ${numeroDoc("PD", original.numero)}` : "Nuevo pedido"}</h1>
       <p className="mb-5 text-sm text-suave">Al aplicarla se retiene en el almacén principal lo que hay ahí; lo que falte se pide por transferencia al otro almacén con el mismo número.</p>
 
       <ElegirCliente cliente={cliente} onElegir={setCliente} />
@@ -206,14 +206,14 @@ export function NuevaOrden({ editar = null }) {
       <div className="mt-4"><MensajeError>{error}</MensajeError></div>
       <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
         <button className="btn-secundario" onClick={() => guardar(false)} disabled={guardando}>Guardar borrador</button>
-        <button className="btn-primario" onClick={() => guardar(true)} disabled={guardando}><Icono nombre="candado" />{guardando ? "Guardando…" : "Aplicar orden"}</button>
+        <button className="btn-primario" onClick={() => guardar(true)} disabled={guardando}><Icono nombre="candado" />{guardando ? "Guardando…" : "Aplicar pedido"}</button>
       </div>
     </>
   );
 }
 
-/** Detalle de la orden: estado, transferencia, acciones y bitácora. */
-export function Orden({ id }) {
+/** Detalle del pedido: estado, transferencia, acciones y bitácora. */
+export function Pedido({ id }) {
   const { puede } = useSesion();
   const { params } = useRuta();
   const almacenes = useAlmacenes();
@@ -246,15 +246,15 @@ export function Orden({ id }) {
   }
 
   if (!p) return <Cargando />;
-  if (p.noExiste) return <><MensajeError>{error}</MensajeError><Vacio titulo="La orden no existe" /></>;
+  if (p.noExiste) return <><MensajeError>{error}</MensajeError><Vacio titulo="El pedido no existe" /></>;
   const otros = (almacenes ?? []).filter((a) => !a.principal);
   const aplicar = () => (otros.length > 1 ? setVentana("origen") : hacer("pedido_aplicar", { p_pedido: id }));
   const lista = p.estado === "aplicada" && (!p.traslado_estado || p.traslado_estado === "recibida") && !p.falta;
 
   return (
     <>
-      <button className="btn-fantasma -ml-2.5 mb-3" onClick={() => ir("/ventas/ordenes")}><Icono nombre="volver" />Órdenes</button>
-      <Titulo antetitulo={`Orden · ${fecha(p.creado_en)}`} acciones={<EstadoOrden p={p} />}>{numeroDoc("OC", p.numero)}</Titulo>
+      <button className="btn-fantasma -ml-2.5 mb-3" onClick={() => ir("/ventas/pedidos")}><Icono nombre="volver" />Pedidos</button>
+      <Titulo antetitulo={`Pedido · ${fecha(p.creado_en)}`} acciones={<EstadoPedido p={p} />}>{numeroDoc("PD", p.numero)}</Titulo>
 
       <section className="tarjeta mb-4 flex flex-wrap items-center gap-x-8 gap-y-2 p-4 text-sm">
         <div><div className="rotulo">Cliente</div><Enlace a={`/clientes/${p.cliente_id}`} className="font-medium underline decoration-zinc-300 underline-offset-4">{p.cliente_nombre}</Enlace> <span className="font-mono text-suave">{codigoCliente(p.cliente_codigo)}</span></div>
@@ -271,11 +271,11 @@ export function Orden({ id }) {
         </Aviso>
       )}
       {p.estado === "aplicada" && p.falta && (
-        <Aviso tono="error" icono="aviso" titulo="A la orden le falta mercancía">
-          Se sacó algo de la transferencia (extravío). Quítelo de la orden con «Quitar piezas» para poder generar el conduce.
+        <Aviso tono="error" icono="aviso" titulo="Al pedido le falta mercancía">
+          Se sacó algo de la transferencia (extravío). Quítelo del pedido con «Quitar piezas» para poder generar el conduce.
         </Aviso>
       )}
-      {p.estado === "anulada" && <Aviso tono="info" titulo="Orden anulada">{p.motivo_anulacion}</Aviso>}
+      {p.estado === "anulada" && <Aviso tono="info" titulo="Pedido anulado">{p.motivo_anulacion}</Aviso>}
       <div className="mt-4"><MensajeError>{error}</MensajeError></div>
 
       <section className="tarjeta mt-4 overflow-x-auto">
@@ -307,10 +307,10 @@ export function Orden({ id }) {
 
       {puede("conduces") && ["borrador", "aplicada"].includes(p.estado) && (
         <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <button className="btn-fantasma text-error" onClick={() => setVentana("anular")} disabled={trabajando}>Anular orden</button>
+          <button className="btn-fantasma text-error" onClick={() => setVentana("anular")} disabled={trabajando}>Anular pedido</button>
           {p.estado === "borrador" && <>
-            <button className="btn-secundario" onClick={() => ir(`/ventas/ordenes/${id}/editar`)}><Icono nombre="lapiz" />Cambiar</button>
-            <button className="btn-primario" onClick={aplicar} disabled={trabajando}><Icono nombre="candado" />Aplicar orden</button>
+            <button className="btn-secundario" onClick={() => ir(`/ventas/pedidos/${id}/editar`)}><Icono nombre="lapiz" />Cambiar</button>
+            <button className="btn-primario" onClick={aplicar} disabled={trabajando}><Icono nombre="candado" />Aplicar pedido</button>
           </>}
           {p.estado === "aplicada" && <>
             <button className="btn-secundario" onClick={() => setVentana("quitar")} disabled={trabajando}>Quitar piezas</button>
@@ -324,15 +324,15 @@ export function Orden({ id }) {
 
       {cambios.length > 0 && (
         <section className="mt-6">
-          <h2 className="rotulo mb-2">Historial de la orden</h2>
+          <h2 className="rotulo mb-2">Historial del pedido</h2>
           <ul className="tarjeta divide-y divide-borde text-sm">
             {cambios.map((c) => <li key={c.id} className="flex gap-4 px-4 py-2"><span className="whitespace-nowrap text-suave">{fecha(c.en)}</span><span>{c.detalle}</span></li>)}
           </ul>
         </section>
       )}
 
-      {ventana === "anular" && <PedirMotivo titulo={`Anular ${numeroDoc("OC", p.numero)}`} texto="Las piezas apartadas vuelven a estar disponibles y, si hay transferencia sin recibir, se anula."
-                                            boton="Anular orden" onCerrar={() => setVentana(null)} trabajando={trabajando}
+      {ventana === "anular" && <PedirMotivo titulo={`Anular ${numeroDoc("PD", p.numero)}`} texto="Las piezas apartadas vuelven a estar disponibles y, si hay transferencia sin recibir, se anula."
+                                            boton="Anular pedido" onCerrar={() => setVentana(null)} trabajando={trabajando}
                                             onOk={(m) => hacer("pedido_anular", { p_pedido: id, p_motivo: m })} />}
       {ventana === "origen" && (
         <Ventana titulo="¿De qué almacén se trae lo que falta?" onCerrar={() => setVentana(null)}>
@@ -341,7 +341,7 @@ export function Orden({ id }) {
           </div>
         </Ventana>
       )}
-      {ventana === "quitar" && <QuitarPiezas lineas={lineas} titulo={`Quitar piezas de ${numeroDoc("OC", p.numero)}`}
+      {ventana === "quitar" && <QuitarPiezas lineas={lineas} titulo={`Quitar piezas de ${numeroDoc("PD", p.numero)}`}
         ayuda="Solo baja. Lo que todavía viene en la transferencia se saca primero de la transferencia."
         onCerrar={() => setVentana(null)} trabajando={trabajando}
         onOk={(ls, m) => hacer("pedido_quitar", { p_pedido: id, p_lineas: ls, p_motivo: m })} />}
@@ -364,7 +364,7 @@ export function PedirMotivo({ titulo, texto, boton, onOk, onCerrar, trabajando }
   );
 }
 
-/** Bajar cantidades (orden aplicada o transferencia): [{pieza_id, cantidad}] = cómo queda, con motivo. */
+/** Bajar cantidades (pedido aplicado o transferencia): [{pieza_id, cantidad}] = cómo queda, con motivo. */
 export function QuitarPiezas({ lineas, titulo, ayuda, onOk, onCerrar, trabajando, campo = "cantidad" }) {
   const [v, setV] = useState(() => Object.fromEntries(lineas.map((l) => [l.pieza_id, String(l[campo])])));
   const [m, setM] = useState("");

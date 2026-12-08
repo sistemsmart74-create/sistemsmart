@@ -21,7 +21,7 @@ import CotejoClientes from "./clientes/CotejoClientes";
 import { Devolucion, Devoluciones, NuevaDevolucion } from "./ventas/Devoluciones";
 import { NotaCredito, NotasCredito, NuevaNotaCredito, ReporteNotasCredito } from "./ventas/NotasCredito";
 import { NuevaProforma, Proforma, Proformas } from "./ventas/Proformas";
-import { NuevaOrden, Orden as OrdenVenta, Ordenes as OrdenesVenta } from "./ventas/Ordenes";
+import { NuevoPedido, Pedido, Pedidos } from "./ventas/Pedidos";
 import { NuevoAbastecimiento, Transferencia, Transferencias } from "./inventario/Transferencias";
 import { Comisiones, Vendedores } from "./ventas/Vendedores";
 import { Comprobantes, Reporte606, ReporteDgii, Secuencias } from "./finanzas/Fiscal";
@@ -85,10 +85,10 @@ const RUTAS = [
   [/^\/ventas\/notas-credito\/nueva$/, () => <NuevaNotaCredito />],
   [/^\/ventas\/notas-credito\/reporte$/, () => <ReporteNotasCredito />],
   [/^\/ventas\/notas-credito\/(\d+)$/, (m) => <NotaCredito key={m[1]} id={Number(m[1])} />],
-  [/^\/ventas\/ordenes$/, () => <OrdenesVenta />],
-  [/^\/ventas\/ordenes\/nueva$/, () => <NuevaOrden />],
-  [/^\/ventas\/ordenes\/(\d+)$/, (m) => <OrdenVenta key={m[1]} id={Number(m[1])} />],
-  [/^\/ventas\/ordenes\/(\d+)\/editar$/, (m) => <NuevaOrden key={`e${m[1]}`} editar={Number(m[1])} />],
+  [/^\/ventas\/pedidos$/, () => <Pedidos />],
+  [/^\/ventas\/pedidos\/nuevo$/, () => <NuevoPedido />],
+  [/^\/ventas\/pedidos\/(\d+)$/, (m) => <Pedido key={m[1]} id={Number(m[1])} />],
+  [/^\/ventas\/pedidos\/(\d+)\/editar$/, (m) => <NuevoPedido key={`e${m[1]}`} editar={Number(m[1])} />],
   [/^\/ventas\/proformas$/, () => <Proformas />],
   [/^\/ventas\/proformas\/nueva$/, () => <NuevaProforma />],
   [/^\/ventas\/proformas\/(\d+)$/, (m) => <Proforma key={m[1]} id={Number(m[1])} />],

@@ -1,5 +1,5 @@
 -- ════════════════════════════════════════════════════════════════════════════
--- Almacenes, órdenes (OC) y transferencias (0029). Transacción + ROLLBACK.
+-- Almacenes, pedidos (PD) y transferencias (0029). Transacción + ROLLBACK.
 -- ════════════════════════════════════════════════════════════════════════════
 create schema prueba;
 create table prueba.r (n int, ok boolean, prueba text, detalle text);
@@ -91,15 +91,15 @@ select prueba.ok((select jsonb_agg(x - 'id') from jsonb_array_elements((select a
                        {"almacen": "HERRERA", "principal": false, "existencia": 4, "disponible": 4, "ubicacion": "H-01"}]'::jsonb,
                  'El buscador muestra cuánto hay en cada almacén y dónde');
 
--- ══ ÓRDENES (OC) ══
+-- ══ PEDIDOS (PD) ══
 select prueba.como(null);
 update empresas set opciones = opciones || '{"ordenes": true}' where id = prueba.id('empA');
 select prueba.como('aaaaaaaa-0000-0000-0000-000000000002');
 select prueba.falla(format('select conduce_crear(%s, %L)', prueba.id('cli'), prueba.lin('A-1-R', 1)),
-                    'sale de una orden', 'Con órdenes activadas, el conduce no se crea directo');
+                    'sale de un pedido', 'Con pedidos activados, el conduce no se crea directo');
 select prueba.guarda('oc1', (pedido_guardar(null, prueba.id('cli'), prueba.lin('A-1-R', 2) || prueba.lin('B-1-R', 3)) ->> 'id')::bigint);
 select prueba.ok((select numero from pedidos where id = prueba.id('oc1')) = 1 and prueba.en('A-1-R', 'pri') = '5/0',
-                 'La orden OC-00001 se guarda en borrador y no retiene');
+                 'El pedido PD-00001 se guarda en borrador y no retiene');
 select prueba.ok((pedido_aplicar(prueba.id('oc1')) ->> 'transferencia')::int = 1, 'Al aplicar pide transferencia TR con el mismo número');
 select prueba.ok(prueba.en('A-1-R', 'pri') = '5/2' and prueba.en('B-1-R', 'pri') = '1/1' and prueba.en('B-1-R', 'her') = '4/2',
                  'Retiene en el principal lo que hay y en Herrera lo que se trae');
@@ -126,7 +126,7 @@ select prueba.falla(format('select traslado_en_camino(%s)', prueba.id('tr1')), '
 select traslado_recibir(prueba.id('tr1'));
 select prueba.ok(prueba.en('B-1-R', 'pri') = '3/3' and prueba.en('B-1-R', 'her') = '2/0'
                  and (select existencia || '/' || retenido from piezas where id = prueba.pz('B-1-R')) = '5/3',
-                 'Al recibir, la pieza pasa sola al principal y sigue retenida para la orden');
+                 'Al recibir, la pieza pasa sola al principal y sigue retenida para el pedido');
 select prueba.ok((select count(*) from movimientos where traslado_id = prueba.id('tr1') and tipo = 'transferencia') = 2,
                  'El kardex anota la salida de Herrera y la entrada al principal');
 select prueba.falla(format('select traslado_recibir(%s)', prueba.id('tr1')), 'está recibida', 'No se recibe dos veces');
@@ -135,19 +135,19 @@ select prueba.como('aaaaaaaa-0000-0000-0000-000000000002');
 select prueba.guarda('c1', (pedido_conducir(prueba.id('oc1')) ->> 'id')::bigint);
 select prueba.ok((select pedido_id from conduces where id = prueba.id('c1')) = prueba.id('oc1')
                  and (select estado from pedidos where id = prueba.id('oc1')) = 'conducida',
-                 'El conduce queda anclado a la orden');
+                 'El conduce queda anclado al pedido');
 select prueba.ok(prueba.en('A-1-R', 'pri') = '5/2' and prueba.en('B-1-R', 'pri') = '3/3'
                  and (select sum(cantidad) from conduce_lineas where conduce_id = prueba.id('c1')) = 5,
-                 'Lo retenido pasa de la orden al conduce');
+                 'Lo retenido pasa del pedido al conduce');
 select prueba.falla(format('select conduce_editar(%s, null, %L)', prueba.id('c1'), prueba.lin('A-1-R', 3) || prueba.lin('B-1-R', 3)),
-                    'haga otra orden', 'El conduce de una orden no sube piezas');
+                    'haga otro pedido', 'El conduce de un pedido no sube piezas');
 
--- ══ EXTRAVÍO: se saca de la TR, se recibe y se quita de la orden ══
+-- ══ EXTRAVÍO: se saca de la TR, se recibe y se quita del pedido ══
 select prueba.guarda('oc3', (pedido_guardar(null, prueba.id('cli'), prueba.lin('C-1-R', 2)) ->> 'id')::bigint);
 select pedido_aplicar(prueba.id('oc3'));
 select prueba.guarda('tr3', (select id from traslados where pedido_id = prueba.id('oc3')));
 select prueba.ok((select numero from traslados where id = prueba.id('tr3')) = 3,
-                 'La TR toma el número de su orden (la OC-00002 se anuló sin transferencia)');
+                 'La TR toma el número de su pedido (el PD-00002 se anuló sin transferencia)');
 select prueba.falla(format($$select pedido_quitar(%s, %L, 'Ya no la quiere')$$, prueba.id('oc3'), prueba.lin('C-1-R', 1)),
                     'todavía viene en la transferencia', 'Lo que viene en la transferencia se saca primero de ella');
 select prueba.como('aaaaaaaa-0000-0000-0000-000000000003');
@@ -160,12 +160,12 @@ select prueba.como('aaaaaaaa-0000-0000-0000-000000000004');
 select traslado_recibir(prueba.id('tr3'));
 select prueba.como('aaaaaaaa-0000-0000-0000-000000000002');
 select prueba.falla(format('select pedido_conducir(%s)', prueba.id('oc3')), 'Faltan 1 de C-1-R',
-                    'Con un faltante no hay conduce hasta quitarlo de la orden');
+                    'Con un faltante no hay conduce hasta quitarlo del pedido');
 select pedido_quitar(prueba.id('oc3'), prueba.lin('C-1-R', 1), 'Extraviada en Herrera');
 select prueba.ok((pedido_conducir(prueba.id('oc3')) ->> 'id') is not null and prueba.en('C-1-R', 'pri') = '1/1',
                  'Quitado el faltante, el conduce sale con lo que llegó');
 
--- ══ ORDEN SIN TRANSFERENCIA Y ANULACIONES ══
+-- ══ PEDIDO SIN TRANSFERENCIA Y ANULACIONES ══
 select prueba.guarda('oc4', (pedido_guardar(null, prueba.id('cli'), prueba.lin('A-1-R', 1)) ->> 'id')::bigint);
 select prueba.ok((pedido_aplicar(prueba.id('oc4')) ->> 'transferencia') is null
                  and not exists (select 1 from traslados where pedido_id = prueba.id('oc4')),
@@ -173,11 +173,11 @@ select prueba.ok((pedido_aplicar(prueba.id('oc4')) ->> 'transferencia') is null
 select prueba.guarda('c4', (pedido_conducir(prueba.id('oc4')) ->> 'id')::bigint);
 select conduce_anular(prueba.id('c4'), 'Cliente canceló');
 select prueba.ok((select estado from pedidos where id = prueba.id('oc4')) = 'anulada' and prueba.en('A-1-R', 'pri') = '5/2',
-                 'Anular el conduce anula su orden y suelta las piezas');
+                 'Anular el conduce anula su pedido y suelta las piezas');
 
 select prueba.guarda('oc5', (pedido_guardar(null, prueba.id('cli'), prueba.lin('B-1-R', 2)) ->> 'id')::bigint);
 select pedido_aplicar(prueba.id('oc5'));
-select prueba.ok(prueba.en('B-1-R', 'her') = '2/2', 'OC-00005 retiene en Herrera');
+select prueba.ok(prueba.en('B-1-R', 'her') = '2/2', 'PD-00005 retiene en Herrera');
 select pedido_anular(prueba.id('oc5'), 'Se equivocó de pieza');
 select prueba.ok(prueba.en('B-1-R', 'her') = '2/0'
                  and (select estado from traslados where pedido_id = prueba.id('oc5')) = 'anulada',
@@ -196,7 +196,7 @@ select prueba.ok((select documento from vista_traslados where id = prueba.id('ta
                  and (select count(*) from traslados where numero = 1) = 2,
                  'TA-00001: su propia numeración, aparte de las TR de las órdenes');
 select prueba.ok(prueba.en('C-1-R', 'her') = '2/2', 'Al crearla se aparta en el almacén de origen');
-select prueba.falla(format($$select traslado_anular(%s, 'x')$$, prueba.id('tr1')), 'anule la orden',
+select prueba.falla(format($$select traslado_anular(%s, 'x')$$, prueba.id('tr1')), 'anule el pedido',
                     'La TR de una orden no se anula sola');
 select traslado_en_camino(prueba.id('ta1'));
 select prueba.como('aaaaaaaa-0000-0000-0000-000000000004');
@@ -222,5 +222,5 @@ select prueba.ok((select count(*) from almacenes) = 1 and (select count(*) from 
                  and (select count(*) from pedidos) + (select count(*) from traslados) + (select count(*) from vista_pedidos) = 0,
                  'Otra empresa solo ve su principal y nada de órdenes ni transferencias');
 select prueba.falla(format('select traslado_recibir(%s)', prueba.id('tr1')), 'no existe', 'Otra empresa no toca una transferencia ajena');
-select prueba.falla(format('select pedido_anular(%s, %L)', prueba.id('oc3'), 'x'), 'no existe', 'Otra empresa no toca una orden ajena');
+select prueba.falla(format('select pedido_anular(%s, %L)', prueba.id('oc3'), 'x'), 'no existe', 'Otra empresa no toca un pedido ajeno');
 select prueba.como(null);
