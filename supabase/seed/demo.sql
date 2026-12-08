@@ -23,7 +23,7 @@ update empresas set opciones = '{"itbis": true, "itbis_tasa": 18, "precio_incluy
 insert into usuarios (user_id, empresa_id, nombre, usuario, es_admin, permisos) values
   ('00000000-0000-0000-0000-0000000000a1', 1, 'Administrador', 'admin',    true,  '{}'),
   ('00000000-0000-0000-0000-0000000000a2', 1, 'María Ventas',  'maria',    false, '{clientes,conduces,facturar,cobros}'),
-  ('00000000-0000-0000-0000-0000000000a3', 1, 'Pedro Almacén', 'pedro',    false, '{entradas,preparar,editar_ubicacion}'),
+  ('00000000-0000-0000-0000-0000000000a3', 1, 'Pedro Almacén', 'pedro',    false, '{entradas,preparar,editar_ubicacion,transferencias,recibir_transferencias}'),
   ('00000000-0000-0000-0000-0000000000a4', 1, 'Luisa Consulta','luisa',    false, '{}');
 
 -- Todo lo demás lo hace el administrador, con sus permisos (pasa por RLS y triggers).
@@ -164,8 +164,30 @@ select caja_chica_egreso((select id from cajas_chicas where estado = 'abierta'),
 select caja_chica_egreso((select id from cajas_chicas where estado = 'abierta'), 'Comida', 'Almuerzo para el equipo', 325);
 select caja_chica_egreso((select id from cajas_chicas where estado = 'abierta'), 'Transporte', 'Pasajes para repartos varios', 200);
 
+-- Almacenes (0029): HERRERA con su mercancía y sus ubicaciones, y una orden (OC) esperando transferencia.
+select almacen_guardar(null, 'Herrera');
+select ajuste_registrar('entrada', 'Mercancía que está en el almacén de Herrera',
+  (select jsonb_agg(jsonb_build_object('pieza_id', p.id, 'cantidad', x.cant))
+     from (values ('52119-0K010-G', 4), ('81130-0K010-G', 3), ('33150-TBA-A01-G', 2), ('62022-4KA0A-R', 5), ('86511-D3000-R', 2)) x(ref, cant)
+     join piezas p on p.referencia = x.ref),
+  (select id from almacenes where nombre = 'HERRERA'));
+select ubicacion_cambiar(p.id, (select id from almacenes where nombre = 'HERRERA'), x.ubic)
+  from (values ('52119-0K010-G', 'H-P1-03'), ('81130-0K010-G', 'H-P2-11'), ('33150-TBA-A01-G', 'H-P2-14'),
+               ('62022-4KA0A-R', 'H-P4-01'), ('86511-D3000-R', 'H-P4-06')) x(ref, ubic)
+  join piezas p on p.referencia = x.ref;
+select pedido_aplicar((pedido_guardar(null, (select id from clientes where codigo = 3),
+  jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = '81130-0K010-G'), 'cantidad', 4),
+                    jsonb_build_object('pieza_id', (select id from piezas where referencia = '87910-0K360-R'), 'cantidad', 1)),
+  'Lo busca mañana') ->> 'id')::bigint);
+-- Abastecimiento (0030): HERRERA surte el principal con su propia numeración (TA-00001).
+select abastecimiento_crear((select id from almacenes where nombre = 'HERRERA'), (select id from almacenes where principal),
+  jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = '62022-4KA0A-R'), 'cantidad', 3)),
+  'Surtir el tramo de guardalodos');
+
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
+-- Ventas con orden (OC): el superusuario la activa. Desde aquí todo conduce sale de una orden.
+update empresas set opciones = opciones || '{"ordenes": true}' where slug = 'demo';
 -- La primera factura a crédito es de hace 45 días: queda vencida (aviso en Finanzas).
 update facturas set fecha = now() - interval '45 days', vence = (now() at time zone 'America/Santo_Domingo')::date - 15 where numero = 2;
 update conduces set creado_en = now() - interval '45 days' where numero = 3;

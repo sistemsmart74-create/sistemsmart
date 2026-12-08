@@ -171,6 +171,7 @@ function ConfigOpciones({ empresa, onGuardado }) {
           </div>
         </div>
         <Interruptor k="proforma" titulo="Proformas (cotizaciones)" desc="Cotizar sin retener piezas y convertir la proforma en conduce." />
+        <Interruptor k="ordenes" titulo="Ventas con orden (OC) y transferencias" desc="Todo conduce sale de una orden; si falta en el almacén principal, la orden pide transferencia a otro almacén." />
       </div>
       <div className="mt-4 flex items-center justify-end gap-3">
         {estado && <span className="text-sm text-ok">{estado}</span>}

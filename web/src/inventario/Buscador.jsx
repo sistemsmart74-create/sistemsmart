@@ -6,6 +6,7 @@ import { anios, numeroDoc, preciosItbis, rd } from "../lib/formato";
 import { Aviso, Campo, Cargando, Disponible, MensajeError, Titulo, Vacio, Ventana } from "../lib/ui";
 import Icono from "../lib/Icono";
 import { CAMPOS_FILTRO as CAMPOS, PanelFiltros, filtrosRpc } from "./filtros";
+import { PorAlmacen } from "./almacenes";
 
 // Una barra por dato; las que se llenan se combinan. Los filtros quedan en la dirección
 // (?nombre=…&anio=…), así "Atrás" desde la ficha vuelve a la misma búsqueda.
@@ -223,8 +224,8 @@ function Resultados({ filas, admin, onCotizar, verCompras }) {
               <td className="min-w-56 px-3 py-2">{p.nombre}</td>
               {(ver("marca") || ver("modelo")) && <td className="min-w-32 px-3 py-2">{marcaModelo(p) || "—"}</td>}
               {ver("anio") && <td className="whitespace-nowrap px-3 py-2 tabular-nums">{anios(p.anio_desde, p.anio_hasta)}</td>}
-                            {ver("ubicacion") && <td className="whitespace-nowrap px-3 py-2 font-medium">{ubiCorta(p.ubicacion)}</td>}
-              <td className="px-3 py-2 text-right"><Disponible n={p.disponible} />{p.retenido > 0 && <div className="mt-0.5 whitespace-nowrap text-xs text-aviso">{p.retenido} retenida{p.retenido === 1 ? "" : "s"}</div>}{verCompras && <EnCompras p={p} />}</td>
+                              {ver("ubicacion") && <td className="whitespace-nowrap px-3 py-2 font-medium">{ubiCorta(p.ubicacion)}</td>}
+              <td className="px-3 py-2 text-right"><Disponible n={p.disponible} /><PorAlmacen almacenes={p.almacenes} />{p.retenido > 0 && <div className="mt-0.5 whitespace-nowrap text-xs text-aviso">{p.retenido} retenida{p.retenido === 1 ? "" : "s"}</div>}{verCompras && <EnCompras p={p} />}</td>
               {conItbis ? <>
                 <td className="num whitespace-nowrap px-3 py-2 text-suave">{p.precio > 0 ? rd(preciosItbis(p.precio, opciones).sin) : "—"}</td>
                 <td className="num whitespace-nowrap px-3 py-2 font-medium">{p.precio > 0 ? rd(preciosItbis(p.precio, opciones).con) : <span className="text-suave">Sin precio</span>}</td>
@@ -251,12 +252,13 @@ function Resultados({ filas, admin, onCotizar, verCompras }) {
                   <div className="font-medium tabular-nums">{p.precio > 0 ? rd(conItbis ? preciosItbis(p.precio, opciones).con : p.precio) : "Sin precio"}</div>
                   {conItbis && p.precio > 0 && <div className="text-xs text-suave tabular-nums">{rd(preciosItbis(p.precio, opciones).sin)} sin ITBIS</div>}
                   <div className="mt-1"><Disponible n={p.disponible} /></div>
+                  <PorAlmacen almacenes={p.almacenes} />
                   {p.retenido > 0 && <div className="text-xs text-aviso">{p.retenido} retenida{p.retenido === 1 ? "" : "s"}</div>}
                   {verCompras && <EnCompras p={p} />}
                 </div>
               </div>
               <div className="mt-1.5 flex items-center gap-2 text-sm">
-                                {ver("ubicacion") && <span className="inline-flex items-center gap-1 font-medium"><Icono nombre="ubicacion" className="size-3.5 text-suave" />{ubiCorta(p.ubicacion)}</span>}
+                              {ver("ubicacion") && <span className="inline-flex items-center gap-1 font-medium"><Icono nombre="ubicacion" className="size-3.5 text-suave" />{ubiCorta(p.ubicacion)}</span>}
               </div>
             </Enlace>
             {admin && <div className="px-4 pb-3"><BotonCotizar p={p} admin={admin} onCotizar={onCotizar} /></div>}

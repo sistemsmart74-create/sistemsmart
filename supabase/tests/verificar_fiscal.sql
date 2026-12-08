@@ -80,7 +80,7 @@ select prueba.falla(format($$select plataforma_opciones(%s, '{"color": "rojo"}')
 select prueba.falla(format($$select plataforma_opciones(%s, '{"itbis_tasa": 150}')$$, prueba.id('empA')), 'de 0 a 100',
                     'La tasa va de 0 a 100');
 select plataforma_opciones(prueba.id('empA'), '{"itbis": true, "comprobantes": "tradicional", "proforma": true}');
-select prueba.ok((select opciones = '{"itbis": true, "itbis_tasa": 18, "precio_incluye_itbis": false, "comprobantes": "tradicional", "proforma": true}'
+select prueba.ok((select opciones = '{"itbis": true, "itbis_tasa": 18, "precio_incluye_itbis": false, "comprobantes": "tradicional", "proforma": true, "ordenes": false}'
                     from empresas where id = prueba.id('empA')), 'El superusuario activa ITBIS, NCF tradicional y proforma');
 
 -- ══ SECUENCIAS ══

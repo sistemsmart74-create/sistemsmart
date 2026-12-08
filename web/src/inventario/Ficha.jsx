@@ -8,6 +8,54 @@ import { VentanaEtiqueta } from "./Etiqueta";
 import { Campo, Cargando, MensajeError, Insignia, Vacio, Ventana } from "../lib/ui";
 import Icono from "../lib/Icono";
 import FormPieza from "./FormPieza";
+import { nombreCorto } from "./almacenes";
+
+/** Existencia y ubicación de la pieza en cada almacén (0029). La ubicación se cambia aquí por almacén. */
+function PorAlmacenFicha({ pieza, almacenes, existencias, onCambio }) {
+  const { puede } = useSesion();
+  const [editando, setEditando] = useState(null);   // { almacen_id, valor }
+  const [error, setError] = useState("");
+  async function guardar() {
+    setError("");
+    try {
+      await q(db.rpc("ubicacion_cambiar", { p_pieza: pieza.id, p_almacen: editando.almacen_id, p_ubicacion: editando.valor }));
+      setEditando(null); onCambio();
+    } catch (e) { setError(e.message); }
+  }
+  return (
+    <div className="mt-4 border-t border-borde pt-4">
+      <h2 className="rotulo mb-2">Por almacén</h2>
+      <table className="w-full text-sm">
+        <thead><tr className="text-left text-xs text-suave"><th className="py-1 font-normal">Almacén</th><th className="py-1 text-right font-normal">Exist.</th><th className="py-1 text-right font-normal">Disp.</th><th className="py-1 pl-3 font-normal">Ubicación</th></tr></thead>
+        <tbody>
+          {almacenes.filter((a) => a.activo || existencias.some((e) => e.almacen_id === a.id && e.existencia > 0)).map((a) => {
+            const e = existencias.find((x) => x.almacen_id === a.id);
+            const ubic = a.principal ? pieza.ubicacion : e?.ubicacion;
+            return (
+              <tr key={a.id} className="border-t border-borde">
+                <td className="py-1.5 font-medium">{nombreCorto(a.nombre)}</td>
+                <td className="py-1.5 text-right tabular-nums">{e?.existencia ?? 0}</td>
+                <td className="py-1.5 text-right font-medium tabular-nums">{e?.disponible ?? 0}</td>
+                <td className="py-1.5 pl-3">
+                  {editando?.almacen_id === a.id ? (
+                    <span className="flex gap-1">
+                      <input className="campo w-24 py-1 text-xs" value={editando.valor} onChange={(x) => setEditando({ ...editando, valor: x.target.value })} autoFocus />
+                      <button className="btn-primario px-2 py-1 text-xs" onClick={guardar}>OK</button>
+                    </span>
+                  ) : (
+                    <button className="font-mono text-xs underline decoration-zinc-300 underline-offset-4 disabled:no-underline" disabled={!puede("editar_ubicacion")}
+                            onClick={() => setEditando({ almacen_id: a.id, valor: ubic ?? "" })}>{ubic ?? "—"}</button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {error && <p className="mt-1 text-xs text-error">{error}</p>}
+    </div>
+  );
+}
 
 // Ficha interna de la pieza: datos, cantidades, en qué conduce está retenida, a quién se
 // vendió, kardex, costo/margen (permiso 'costos') e historial de cambios (admin).
@@ -25,7 +73,7 @@ export default function Ficha({ id }) {
     try {
       const pieza = await q(db.from("piezas").select("*").eq("id", id).maybeSingle());
       if (!pieza) return setD({ pieza: null });
-      const [retenciones, ventas, movimientos, costo, historial, devoluciones, compras] = await Promise.all([
+      const [retenciones, ventas, movimientos, costo, historial, devoluciones, compras, almacenes, existencias] = await Promise.all([
         q(db.from("vista_retenciones").select("*").eq("pieza_id", id).order("creado_en")),
         q(db.from("vista_ventas_pieza").select("*").eq("pieza_id", id).order("fecha", { ascending: false }).limit(50)),
         q(db.from("movimientos").select("*").eq("pieza_id", id).order("fecha", { ascending: false }).order("id", { ascending: false }).limit(50)),
@@ -33,8 +81,10 @@ export default function Ficha({ id }) {
         perfil.es_admin ? q(db.from("historial").select("*").eq("registro_id", id).in("tabla", ["piezas", "piezas_costos"]).order("en", { ascending: false }).order("id", { ascending: false }).limit(50)) : null,
         q(db.from("vista_devoluciones_pieza").select("*").eq("pieza_id", id).order("fecha", { ascending: false }).limit(50)),
         puede("entradas", "costos") ? q(db.rpc("pieza_compras", { p_pieza: Number(id) })) : null,
+        q(db.from("almacenes").select("*").order("principal", { ascending: false }).order("nombre")),
+        q(db.from("vista_existencias").select("*").eq("pieza_id", id)),
       ]);
-      setD({ pieza, retenciones, ventas, movimientos, costo, historial, devoluciones, compras });
+      setD({ pieza, retenciones, ventas, movimientos, costo, historial, devoluciones, compras, almacenes, existencias });
     } catch (e) {
       setError(e.message);
     }
@@ -107,7 +157,8 @@ export default function Ficha({ id }) {
             <Cifra t="Retenido" n={p.retenido} />
             <Cifra t="Disponible" n={disponible} fuerte tono={disponible <= 0 ? "text-zinc-400" : disponible <= p.stock_minimo ? "text-aviso" : "text-ok"} />
           </div>
-          <p className="mt-3 text-xs text-suave">Disponible = existencia − retenido en conduces sin facturar.</p>
+          <p className="mt-3 text-xs text-suave">Disponible = existencia − retenido en conduces y órdenes sin facturar.</p>
+          {d.almacenes.length > 1 && <PorAlmacenFicha pieza={p} almacenes={d.almacenes} existencias={d.existencias} onCambio={cargar} />}
           {d.costo !== undefined && (
             <div className="mt-4 border-t border-borde pt-4">
               <div className="mb-2 flex items-center justify-between">
@@ -161,7 +212,7 @@ export default function Ficha({ id }) {
       <div className="mt-4">
         <Tabla titulo="Movimientos (kardex)" vacio="Sin movimientos."
           columnas={["Fecha", "Movimiento", "Existencia", "Retenido", "Quién", "Detalle"]} filas={d.movimientos}
-          fila={(m) => [fecha(m.fecha), TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo,
+          fila={(m) => [fecha(m.fecha), <>{TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo}{d.almacenes.length > 1 && <div className="text-xs text-suave">{nombreCorto(d.almacenes.find((a) => a.id === m.almacen_id)?.nombre)}</div>}</>,
                         <Cambio d={m.d_existencia} queda={m.existencia_despues} />, <Cambio d={m.d_retenido} queda={m.retenido_despues} />,
                         catalogo.usuario(m.usuario), <span className="text-suave">{m.motivo ?? ""}</span>]} />
       </div>

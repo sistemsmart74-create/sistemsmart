@@ -10,6 +10,7 @@ import Icono from "../lib/Icono";
 import { PanelFiltros, filtrosRpc, filtrosVacios, hayFiltros } from "../inventario/filtros";
 import { FormCliente, codigoCliente } from "../clientes/Clientes";
 import DocumentoConduce, { plantillaDe } from "./DocumentoConduce";
+import { PorAlmacen } from "../inventario/almacenes";
 
 // Nuevo conduce: cliente de la cartera (o uno nuevo) + piezas del inventario (misma búsqueda que
 // Inventario). Solo deja pedir hasta lo disponible; al crear, las piezas quedan RETENIDAS.
@@ -86,6 +87,14 @@ export default function NuevoConduce({ editar = null }) {
   }
 
   if (editar ? !puede("editar_conduces") : !puede("conduces")) return <Vacio titulo={editar ? "No tiene permiso para editar conduces" : "No tiene permiso para crear conduces"} />;
+  if (!editar && opciones.ordenes) {
+    return (
+      <Vacio icono="lista" titulo="El conduce sale de una orden (OC)">
+        Cree la orden con el cliente y las piezas; si algo está en otro almacén, la orden pide la transferencia.
+        <div className="mt-4"><button className="btn-primario" onClick={() => ir("/ventas/ordenes/nueva", { reemplazar: true })}><Icono nombre="mas" />Nueva orden</button></div>
+      </Vacio>
+    );
+  }
   if (!original) return <Cargando />;
   if (original.error) return <><MensajeError>{original.error}</MensajeError><button className="btn-secundario mt-4" onClick={() => ir(`/conduces/${editar}`)}>Volver al conduce</button></>;
 
@@ -280,7 +289,7 @@ export function AgregarPiezas({ onAgregar, enConduce, cotizar = false }) {
                     {ver("anio") && <td className="px-3 py-1.5 tabular-nums">{anios(p.anio_desde, p.anio_hasta)}</td>}
                     {ver("calidad") && <td className="px-3 py-1.5">{p.calidad ? nombreCalidad(p.calidad) : "—"}</td>}
                     {ver("ubicacion") && <td className="px-3 py-1.5">{p.ubicacion ?? "—"}</td>}
-                    <td className="px-3 py-1.5 text-right tabular-nums">{p.disponible}{p.retenido > 0 && <div className="whitespace-nowrap text-xs text-aviso">{p.retenido} retenida{p.retenido === 1 ? "" : "s"} en otros conduces</div>}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{p.disponible}<PorAlmacen almacenes={p.almacenes} />{p.retenido > 0 && <div className="whitespace-nowrap text-xs text-aviso">{p.retenido} retenida{p.retenido === 1 ? "" : "s"} en otros conduces</div>}</td>
                     <td className="num px-3 py-1.5">{p.precio > 0 ? rd(p.precio) : <span className="text-suave">Sin precio</span>}</td>
                     <td className="px-3 py-1.5 text-right">
                       {enConduce.has(p.id) ? <span className="text-xs text-suave">Agregado</span>

@@ -230,6 +230,8 @@ La empresa ya emite e-CF con otro proveedor y se pasará a este sistema. Todo es
 | `autorizar_credito` | cotejos: pasar el límite de crédito o facturar con facturas vencidas |
 | `fiscal` | secuencias de comprobantes (NCF / e-CF) y reportes 607 y 608 |
 | `contabilidad` | catálogo de cuentas, libro diario, asientos manuales, estados financieros, saldos iniciales y cierre |
+| `transferencias` | almacén de origen (HERRERA): ver e imprimir las transferencias pendientes, despacharlas («en camino») y sacar lo extraviado |
+| `recibir_transferencias` | almacén principal: cotejo de recibido de la transferencia (la mercancía pasa sola al principal) |
 
 Plantillas sugeridas: **Ventas** = clientes, conduces, facturar · **Almacén** = entradas, preparar,
 editar_ubicacion · **Caja** = facturar, cobros, gastos · **Contabilidad** = cobros, gastos, finanzas, fiscal, contabilidad · **Consulta** = ninguno (solo mira).

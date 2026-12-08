@@ -25,6 +25,11 @@ export function modulos({ puede, perfil, articulo, opciones = {} }) {
           { a: "/inventario/ajustes", texto: "Ajustes registrados" },
           { a: "/inventario/movimientos", texto: "Movimientos (kardex)" },
         ] },
+        (opciones.ordenes || puede("transferencias", "recibir_transferencias")) && { texto: "Transferencias", icono: "enviar", hijos: [
+          { a: "/inventario/transferencias", texto: "De órdenes de venta (TR)", desc: "Las pide el vendedor con la OC; mismo número" },
+          puede("transferencias", "recibir_transferencias") && { a: "/inventario/abastecimiento/nueva", texto: "Nueva de abastecimiento", desc: "El almacén surte a otro almacén" },
+          { a: "/inventario/abastecimiento", texto: "De abastecimiento (TA)", desc: "Numeración propia: TA-00001…" },
+        ] },
         puede("editar_piezas") && { a: "/inventario/catalogo", texto: "Marcas y modelos", icono: "catalogo" },
       ],
     },
@@ -33,8 +38,12 @@ export function modulos({ puede, perfil, articulo, opciones = {} }) {
       // La facturación vive en Ventas aunque sus direcciones sigan en /finanzas (no se rompen enlaces guardados).
       prefijos: ["/conduces", "/clientes", "/ventas", "/facturas", "/finanzas/facturar", "/finanzas/facturas", "/finanzas/caja-diaria", "/finanzas/cierres-caja"],
       opciones: [
+        opciones.ordenes && { texto: "Órdenes (OC)", icono: "nota", hijos: [
+          puede("conduces") && { a: "/ventas/ordenes/nueva", texto: "Nueva orden", desc: "Cliente y piezas; si falta en el principal, pide transferencia" },
+          { a: "/ventas/ordenes", texto: "Consultar órdenes", desc: "Esperando transferencia, listas para conduce" },
+        ] },
         { texto: "Conduces", icono: "lista", hijos: [
-          puede("conduces") && { a: "/conduces/nuevo", texto: "Nuevo conduce", desc: "Retiene las cantidades al crearlo" },
+          puede("conduces") && !opciones.ordenes && { a: "/conduces/nuevo", texto: "Nuevo conduce", desc: "Retiene las cantidades al crearlo" },
           { a: "/conduces", texto: "Consultar conduces", desc: "Por buscar, por facturar, facturados" },
         ] },
         { texto: "Facturación", icono: "recibo", hijos: [
@@ -139,6 +148,7 @@ export function modulos({ puede, perfil, articulo, opciones = {} }) {
           { a: "/configuracion/conduce", texto: "Conduce impreso" },
           { a: "/configuracion/etiqueta", texto: "Etiqueta de la pieza" },
         ] },
+        { a: "/configuracion/almacenes", texto: "Almacenes", icono: "caja" },
         { a: "/configuracion/usuarios", texto: "Usuarios y permisos", icono: "candado" },
       ],
     },

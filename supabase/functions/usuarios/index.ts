@@ -12,7 +12,8 @@ const USUARIO_VALIDO = /^[a-z0-9._-]{3,30}$/;
 const PERMISOS = ["editar_piezas", "editar_ubicacion", "editar_precios", "costos", "entradas", "ajustar_inventario",
                   "clientes", "descuentos", "conduces", "preparar", "facturar", "anular_facturas",
                   "cobros", "gastos", "finanzas",
-                  "devoluciones", "editar_conduces", "autorizar_credito", "fiscal", "contabilidad"];
+                  "devoluciones", "editar_conduces", "autorizar_credito", "fiscal", "contabilidad",
+                  "transferencias", "recibir_transferencias"];
 
 const cors = {
   "Access-Control-Allow-Origin": "*",

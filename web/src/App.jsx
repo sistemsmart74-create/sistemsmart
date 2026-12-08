@@ -21,6 +21,8 @@ import CotejoClientes from "./clientes/CotejoClientes";
 import { Devolucion, Devoluciones, NuevaDevolucion } from "./ventas/Devoluciones";
 import { NotaCredito, NotasCredito, NuevaNotaCredito, ReporteNotasCredito } from "./ventas/NotasCredito";
 import { NuevaProforma, Proforma, Proformas } from "./ventas/Proformas";
+import { NuevaOrden, Orden as OrdenVenta, Ordenes as OrdenesVenta } from "./ventas/Ordenes";
+import { NuevoAbastecimiento, Transferencia, Transferencias } from "./inventario/Transferencias";
 import { Comprobantes, Reporte606, ReporteDgii, Secuencias } from "./finanzas/Fiscal";
 import { CierresCaja, CuadreCaja } from "./finanzas/CierreCaja";
 import { EcfEnvios, EcfPreparacion, EcfRecibidos } from "./finanzas/Ecf";
@@ -53,6 +55,10 @@ const RUTAS = [
   [/^\/inventario\/ajustes\/nuevo$/, () => <NuevoAjuste />],
   [/^\/inventario\/ajustes\/(\d+)$/, (m) => <Ajuste key={m[1]} id={Number(m[1])} />],
   [/^\/inventario\/movimientos$/, () => <Movimientos />],
+  [/^\/inventario\/transferencias$/, () => <Transferencias key="venta" tipo="venta" />],
+  [/^\/inventario\/abastecimiento$/, () => <Transferencias key="abastecimiento" tipo="abastecimiento" />],
+  [/^\/inventario\/abastecimiento\/nueva$/, () => <NuevoAbastecimiento />],
+  [/^\/inventario\/transferencias\/(\d+)$/, (m) => <Transferencia key={m[1]} id={Number(m[1])} />],
   [/^\/(inventario\/)?catalogo$/, (m, puede) => (puede("editar_piezas") ? <Catalogo /> : <SinPermiso />)],
   [/^\/compras$/, (m, puede) => (puede("entradas", "costos") ? <Ordenes /> : <SinPermiso />)],
   [/^\/compras\/cotizar$/, (m, puede) => (puede("entradas", "costos") ? <Cotizacion key="abierta" /> : <SinPermiso />)],
@@ -76,6 +82,10 @@ const RUTAS = [
   [/^\/ventas\/notas-credito\/nueva$/, () => <NuevaNotaCredito />],
   [/^\/ventas\/notas-credito\/reporte$/, () => <ReporteNotasCredito />],
   [/^\/ventas\/notas-credito\/(\d+)$/, (m) => <NotaCredito key={m[1]} id={Number(m[1])} />],
+  [/^\/ventas\/ordenes$/, () => <OrdenesVenta />],
+  [/^\/ventas\/ordenes\/nueva$/, () => <NuevaOrden />],
+  [/^\/ventas\/ordenes\/(\d+)$/, (m) => <OrdenVenta key={m[1]} id={Number(m[1])} />],
+  [/^\/ventas\/ordenes\/(\d+)\/editar$/, (m) => <NuevaOrden key={`e${m[1]}`} editar={Number(m[1])} />],
   [/^\/ventas\/proformas$/, () => <Proformas />],
   [/^\/ventas\/proformas\/nueva$/, () => <NuevaProforma />],
   [/^\/ventas\/proformas\/(\d+)$/, (m) => <Proforma key={m[1]} id={Number(m[1])} />],
@@ -118,7 +128,7 @@ const RUTAS = [
   [/^\/finanzas\/fiscal\/ecf\/recibidos$/, (m, puede) => (puede("fiscal", "finanzas") ? <EcfRecibidos /> : <SinPermiso />)],
   [/^\/finanzas\/fiscal\/606$/, (m, puede) => (puede("fiscal", "finanzas") ? <Reporte606 /> : <SinPermiso />)],
   [/^\/finanzas\/fiscal\/(607|608)$/, (m, puede) => (puede("fiscal", "finanzas") ? <ReporteDgii key={m[1]} formato={m[1]} /> : <SinPermiso />)],
-  [/^\/configuracion(\/conduce|\/etiqueta|\/usuarios)?$/, () => <Configuracion />],
+  [/^\/configuracion(\/conduce|\/etiqueta|\/usuarios|\/almacenes)?$/, () => <Configuracion />],
 ];
 
 const SinPermiso = () => <Vacio titulo="No tiene permiso para esta página">Pida el permiso al administrador.</Vacio>;

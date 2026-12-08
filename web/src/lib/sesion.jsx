@@ -15,7 +15,7 @@ export const CAMPOS_BASE = {
 };
 
 // Opciones fiscales y módulos que el superusuario enciende por empresa (empresas.opciones).
-export const OPCIONES_BASE = { itbis: false, itbis_tasa: 18, precio_incluye_itbis: false, comprobantes: "ninguno", proforma: false };
+export const OPCIONES_BASE = { itbis: false, itbis_tasa: 18, precio_incluye_itbis: false, comprobantes: "ninguno", proforma: false, ordenes: false };
 
 /** Carga la sesión, el usuario (permisos) y su empresa; o si es el superusuario de la plataforma. */
 export function ProveedorSesion({ children }) {

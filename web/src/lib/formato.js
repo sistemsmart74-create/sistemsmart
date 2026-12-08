@@ -31,7 +31,7 @@ export const numeroDoc = (prefijo, n) => (n == null ? "—" : `${prefijo}-${Stri
 export const TIPOS_MOVIMIENTO = {
   inicial: "Carga inicial", entrada: "Entrada", ajuste: "Ajuste", retencion: "Retenida",
   liberacion: "Liberada", salida: "Facturada", devolucion: "Devolución",
-  cruce: "Cruce", salida_directa: "Salida directa",
+  cruce: "Cruce", salida_directa: "Salida directa", transferencia: "Transferencia",
 };
 
 export const METODOS = { efectivo: "Efectivo", transferencia: "Transferencia", tarjeta: "Tarjeta", cheque: "Cheque", otro: "Otro" };

@@ -6,6 +6,7 @@ import { TIPOS_MOVIMIENTO, fecha, numeroDoc } from "../lib/formato";
 import { Aviso, Campo, Cargando, MensajeError, Pildoras, Titulo, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
 import ElegirPieza from "./ElegirPieza";
+import { useAlmacenes } from "./almacenes";
 
 // Ajustes de inventario: documento numerado (A-00001) con justificación obligatoria.
 // Cada línea pasa por el kardex con el número del ajuste (rpc ajuste_registrar, todo o nada).
@@ -74,11 +75,21 @@ export function NuevoAjuste() {
   const [lineas, setLineas] = useState([]);      // {pieza, valor, lado: "sale"|"entra"}
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const almacenes = useAlmacenes();
+  const [almacen, setAlmacen] = useState(null);   // null = principal
 
   if (!puede("ajustar_inventario")) return <Vacio titulo="No tiene permiso para ajustar el inventario" />;
+  // Con varios almacenes, lo que se ve y se valida es lo del almacén elegido.
+  const varios = (almacenes?.length ?? 0) > 1;
+  const almId = almacen ?? almacenes?.[0]?.id;
+  const enAlmacen = (p) => {
+    if (!varios) return p;
+    const a = (p.almacenes ?? []).find((x) => x.id === almId);
+    return { ...p, existencia: a?.existencia ?? 0, retenido: (a?.existencia ?? 0) - (a?.disponible ?? 0) };
+  };
 
   const cambiarTipo = (t) => { setTipo(t); setLineas([]); setError(""); ir(`/inventario/ajustes/nuevo?tipo=${t}`, { reemplazar: true }); };
-  const agregar = (p, lado) => setLineas((ls) => [...ls, { pieza: p, valor: tipo === "conteo" ? String(p.existencia) : "1", lado }]);
+  const agregar = (p0, lado) => { const p = enAlmacen(p0); setLineas((ls) => [...ls, { pieza: p, valor: tipo === "conteo" ? String(p.existencia) : "1", lado }]); };
   const poner = (i, v) => setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, valor: v } : l)));
   const quitar = (i) => setLineas((ls) => ls.filter((_, j) => j !== i));
   const lado = (l) => (tipo === "cruce" ? l.lado : tipo === "salida" ? "sale" : "entra");
@@ -104,7 +115,7 @@ export function NuevoAjuste() {
     setGuardando(true);
     try {
       const r = await q(db.rpc("ajuste_registrar", {
-        p_tipo: tipo, p_motivo: motivo.trim(),
+        p_tipo: tipo, p_motivo: motivo.trim(), p_almacen: varios ? almId : null,
         p_lineas: lineas.map((l) => tipo === "conteo" ? { pieza_id: l.pieza.id, contado: n(l) } : { pieza_id: l.pieza.id, cantidad: lado(l) === "sale" ? -n(l) : n(l) }),
       }));
       ir(`/inventario/ajustes/${r.id}?nuevo=1`, { reemplazar: true });
@@ -113,12 +124,22 @@ export function NuevoAjuste() {
   }
 
   const ids = new Set(lineas.map((l) => l.pieza.id));
-  const sinDisponible = (p) => (p.existencia - p.retenido <= 0 ? "Sin disponible" : null);
+  const sinDisponible = (p0) => { const p = enAlmacen(p0); return p.existencia - p.retenido <= 0 ? "Sin disponible" : null; };
 
   return (
     <>
       <button className="btn-fantasma -ml-2.5 mb-3" onClick={() => ir("/inventario/ajustes")}><Icono nombre="volver" />Ajustes</button>
       <h1 className="mb-5 text-2xl font-semibold tracking-tight">Nuevo ajuste de inventario</h1>
+      {varios && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-medium">Almacén:</span>
+          {almacenes.map((a) => (
+            <button key={a.id} className={a.id === almId ? "btn-primario py-1" : "btn-secundario py-1"}
+                    onClick={() => { if (a.id !== almId) { setAlmacen(a.id); setLineas([]); } }}>{a.nombre}</button>
+          ))}
+          <span className="text-suave">Las cantidades y el ajuste son de este almacén.</span>
+        </div>
+      )}
 
       <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {Object.entries(TIPOS_AJUSTE).map(([k, t]) => (

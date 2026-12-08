@@ -21,3 +21,8 @@ __pycache__/
 
 # Fotos del sistema viejo (guía; datos reales de proveedores)
 fotos del sistema viejo/
+
+# Respaldos del sistema viejo (datos reales): nunca al repo
+backup/
+*.bak
+*.Bak

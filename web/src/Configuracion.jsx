@@ -5,6 +5,7 @@ import { Campo, MensajeError, Titulo, Vacio } from "./lib/ui";
 import DocumentoConduce, { OPCIONES_PLANTILLA, PLANTILLA_BASE, plantillaDe } from "./conduces/DocumentoConduce";
 import { useRuta } from "./lib/ruta";
 import Usuarios from "./usuarios/Usuarios";
+import { Almacenes } from "./inventario/ConfigAlmacenes";
 import { Etiqueta, OPCIONES_ETIQUETA, PLANTILLA_ETIQUETA_BASE, TAMANOS } from "./inventario/Etiqueta";
 
 // Configuración de la empresa (solo su administrador): datos que salen en la factura y en el
@@ -15,10 +16,11 @@ export default function Configuracion() {
   if (!perfil?.es_admin) return <Vacio titulo="Solo el administrador cambia la configuración" />;
   return (
     <>
-      <Titulo antetitulo="Configuración">{camino === "/configuracion/conduce" ? "Plantilla del conduce" : camino === "/configuracion/etiqueta" ? "Plantilla de la etiqueta" : camino === "/configuracion/usuarios" ? "Usuarios y permisos" : "Datos de la empresa"}</Titulo>
+      <Titulo antetitulo="Configuración">{camino === "/configuracion/conduce" ? "Plantilla del conduce" : camino === "/configuracion/etiqueta" ? "Plantilla de la etiqueta" : camino === "/configuracion/usuarios" ? "Usuarios y permisos" : camino === "/configuracion/almacenes" ? "Almacenes" : "Datos de la empresa"}</Titulo>
       {camino === "/configuracion/conduce" ? <PlantillaConduce key={`p${empresa.id}`} empresa={empresa} />
         : camino === "/configuracion/etiqueta" ? <PlantillaEtiqueta key={`e${empresa.id}`} empresa={empresa} />
         : camino === "/configuracion/usuarios" ? <Usuarios />
+        : camino === "/configuracion/almacenes" ? <Almacenes />
         : <DatosEmpresa key={`d${empresa.id}`} empresa={empresa} />}
     </>
   );
