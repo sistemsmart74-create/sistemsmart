@@ -29,7 +29,7 @@ begin
   if p_user is not null then execute 'set local role authenticated'; end if;
 end $$;
 create function prueba.fac(x jsonb default '{}') returns jsonb language sql immutable as $fac$
-  select '{"factura": "F-1", "dias_credito": 30, "descuento": 0, "ncf": "B0100000001", "itbis_proveedor": 0}'::jsonb || x $fac$;
+  select '{"factura": "F-1", "dias_credito": 30, "descuento": 0, "ncf": "E310000000001", "itbis_pct": 0}'::jsonb || x $fac$;
 grant execute on all functions in schema prueba to authenticated;
 
 insert into auth.users (id, email) values

@@ -36,7 +36,7 @@ create function prueba.bol(p_ref text, p_prov text) returns backorder_lineas lan
   select l.* from backorder_lineas l join backorders b on b.id = l.backorder_id
    where l.pieza_id = prueba.pz(p_ref) and b.proveedor_id = prueba.id(p_prov) $$;
 create function prueba.fac(x jsonb default '{}') returns jsonb language sql immutable as $fac$
-  select '{"factura": "F-1", "dias_credito": 30, "descuento": 0, "ncf": "B0100000001", "itbis_proveedor": 0}'::jsonb || x $fac$;
+  select '{"factura": "F-1", "dias_credito": 30, "descuento": 0, "ncf": "E310000000001", "itbis_pct": 0}'::jsonb || x $fac$;
 grant execute on all functions in schema prueba to authenticated;
 
 insert into auth.users (id, email) values
