@@ -12,8 +12,9 @@ import { leerLineasOrden } from "../inventario/excelInventario";
 import { celdasDeExcel, descargarPlantillaOrden } from "../inventario/exportarInventario";
 
 // Orden de compra: proveedor y, por cada pieza, cantidad, COSTO y MARGEN (cada pieza el suyo);
-// el sistema calcula el precio de venta. Se guarda como borrador y "Enviar al inventario" suma la
-// existencia y deja la pieza con ese costo, ese margen y ese precio (rpc orden_guardar / orden_enviar).
+// el sistema calcula el precio de venta. Se guarda como borrador y "Recibir orden de compra" suma la
+// existencia y deja la pieza con ese costo, ese margen y ese precio (rpc orden_guardar; entra SOLO con «Recibir orden
+// de compra», ordenada_recibir, que pide los datos de la factura: 0027).
 export default function Orden({ id }) {
   const { puede, empresa, articulo } = useSesion();
   const { params } = useRuta();
@@ -173,8 +174,8 @@ export default function Orden({ id }) {
       if (tipo === "guardar") {
         const nuevo = await guardar();
         if (!id) ir(`/compras/${nuevo}`, { reemplazar: true }); else await cargar();
-      } else if (tipo === "enviar" && usd) {
-        // En dólares: se guarda y se abre «Dar entrada» para poner la tasa del momento.
+      } else if (tipo === "enviar") {
+        // Toda compra (local o en dólares) entra con «Recibir orden de compra»: factura, condiciones, NCF, ITBIS y descuento.
         const nuevo = await guardar();
         if (!id) return ir(`/compras/${nuevo}?recibir=1`, { reemplazar: true });
         await cargar();
@@ -186,11 +187,6 @@ export default function Orden({ id }) {
         }));
         setCorregir(false);
         await cargar();
-      } else if (tipo === "enviar") {
-        if (!confirm(`Se suman ${tot.unidades} unidades al inventario y se ponen los precios de venta. ¿Enviar al inventario?`)) return;
-        const nuevo = await guardar();
-        await q(db.rpc("orden_enviar", { p_orden: nuevo }));
-        if (!id) ir(`/compras/${nuevo}`, { reemplazar: true }); else await cargar();
       } else if (tipo === "anular") {
         const motivo = prompt("¿Por qué se anula? Las cantidades vuelven al backorder como pendientes.");
         if (motivo == null) return;
@@ -212,7 +208,15 @@ export default function Orden({ id }) {
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{id ? `Orden ${numeroDoc("OC", orden.numero)}` : "Nueva orden de compra"}</h1>
         <span className={`rounded px-2 py-0.5 text-xs font-medium ${estado?.clase}`}>{estado?.texto}</span>
-        {orden.enviada_en && <span className="text-sm text-suave">{orden.backorder_id ? "Recibida" : "Enviada"} el {fecha(orden.enviada_en)} por {orden.enviada_nombre}{orden.tasa && ` · tasa RD$ ${Number(orden.tasa).toLocaleString("es-DO")} por US$`}</span>}
+        {orden.enviada_en && <span className="text-sm text-suave">Recibida el {fecha(orden.enviada_en)} por {orden.enviada_nombre}{orden.tasa && ` · tasa RD$ ${Number(orden.tasa).toLocaleString("es-DO")} por US$`}</span>}
+        {orden.estado === "costeada" && orden.dias_credito != null && (
+          <span className="basis-full text-sm text-suave">
+            {[`Factura ${orden.documento}`, orden.ncf && `NCF ${orden.ncf}`, orden.ncf_fecha && `del ${fecha(orden.ncf_fecha)}`,
+              Number(orden.dias_credito) ? `${orden.dias_credito} días · vence ${fecha(orden.vence)}` : "Contado",
+              Number(orden.descuento_pct) > 0 && `descuento ${Number(orden.descuento_pct)} % (${rd(orden.descuento)})`,
+              Number(orden.itbis) > 0 && `ITBIS ${rd(orden.itbis)}`].filter(Boolean).join(" · ")}
+          </span>
+        )}
       </div>
 
       {ordenada && (
@@ -354,7 +358,7 @@ export default function Orden({ id }) {
           <button className="btn-secundario" onClick={() => accion("guardar")} disabled={!!ocupado || !lineas.length}>{ocupado === "guardar" ? "Guardando…" : "Guardar borrador"}</button>
           {verCostos && puede("entradas") && (
             <button className="btn-primario" onClick={() => accion("enviar")} disabled={!!ocupado || !lineas.length}>
-              <Icono nombre="caja" />{ocupado === "enviar" ? "Enviando…" : usd ? "Dar entrada (con la tasa de hoy)" : "Enviar al inventario"}
+              <Icono nombre="caja" />{ocupado === "enviar" ? "Guardando…" : "Recibir orden de compra"}
             </button>
           )}
         </div>

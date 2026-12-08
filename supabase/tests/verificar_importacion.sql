@@ -66,21 +66,21 @@ select prueba.guarda('loc', id) from proveedores where nombre = 'Repuestos Local
 select prueba.guarda('imp', (orden_guardar(null, prueba.id('ty'), '0300011453', null, jsonb_build_array(
   jsonb_build_object('pieza_id', prueba.pz('86531-K2000'), 'cantidad', 10, 'costo', 10.30, 'margen', 50),
   jsonb_build_object('pieza_id', prueba.pz('29110-S2000-R'), 'cantidad', 5, 'costo', 58, 'margen', 50))) ->> 'id')::bigint);
-select prueba.falla(format($$select ordenada_recibir(%s, 63, '[]', '{"flete": -5}')$$, prueba.id('imp')), 'negativos', 'Montos negativos de la liquidación no se aceptan');
-select prueba.falla(format($$select ordenada_recibir(%s, 63, '[]', '{"flete": "abc"}')$$, prueba.id('imp')), 'no es número', 'Montos que no son número no se aceptan');
-select ordenada_recibir(prueba.id('imp'), 63, '[]', '{"bl": "142650532107", "naviera": "EVERGREEN", "contenedores": "EGHU1234567", "dua": "10010-IC01-2611-000123",
+select prueba.falla(format($$select ordenada_recibir(%s, 63, '[]', '{"factura": "INV-1", "dias_credito": 0, "descuento": 0, "flete": -5}')$$, prueba.id('imp')), 'negativos', 'Montos negativos de la liquidación no se aceptan');
+select prueba.falla(format($$select ordenada_recibir(%s, 63, '[]', '{"factura": "INV-1", "dias_credito": 0, "descuento": 0, "flete": "abc"}')$$, prueba.id('imp')), 'no es número', 'Montos que no son número no se aceptan');
+select ordenada_recibir(prueba.id('imp'), 63, '[]', '{"factura": "INV-1", "dias_credito": 60, "descuento": 0, "bl": "142650532107", "naviera": "EVERGREEN", "contenedores": "EGHU1234567", "dua": "10010-IC01-2611-000123",
   "valor_fob": 24000, "seguro": 100, "flete": 8000, "gravamen": 3500, "itbis_aduana": 6000, "otros_aduana": 150,
   "acarreo": 300, "almacenaje": 200, "gestion": 400, "courier": 100, "itbis_locales": 90}');
 set constraints all immediate;
 
--- Gastos capitalizables = 12,750 (todo menos los dos ITBIS) → factor = 1 + 12,750 / 24,759.
-select prueba.ok((select mercancia = 24759 and factor = round(1 + 12750 / 24759.0, 6) and bl = '142650532107' from entradas_liquidacion where entrada_id = prueba.id('imp')),
-                 'Guarda la liquidación con la mercancía en RD$ (24,759) y el factor de gastos',
+-- Como Expherto: % de gastos = (gastos 18,840 − ITBIS de aduana 6,000) ÷ valor FOB 24,000 → factor 1.535.
+select prueba.ok((select mercancia = 24759 and factor = 1.535 and bl = '142650532107' from entradas_liquidacion where entrada_id = prueba.id('imp')),
+                 'Guarda la liquidación; factor como Expherto: (gastos − ITBIS de aduana) ÷ valor FOB = 1.535',
                  (select mercancia || ' · ' || factor from entradas_liquidacion where entrada_id = prueba.id('imp')));
 select prueba.ok((select cif = 32100 and total_aduana = 17750 and total_locales = 1090 and capitalizable = 12750 and itbis = 6090
                     from vista_liquidaciones where entrada_id = prueba.id('imp')),
                  'Totales como la pantalla: CIF 32,100 · aduana 17,750 · locales 1,090');
-select prueba.ok((select c.costo = round(10.30 * 63 * (1 + 12750 / 24759.0), 2) and ec.costo_proveedor = 648.90
+select prueba.ok((select c.costo = round(10.30 * 63 * 1.535, 2) and ec.costo_proveedor = 648.90
                     from piezas_costos c join entradas_lineas l on l.pieza_id = c.pieza_id join entradas_costos ec on ec.linea_id = l.id
                    where c.pieza_id = prueba.pz('86531-K2000') and l.entrada_id = prueba.id('imp')),
                  'Costo de la pieza = US$ × tasa × factor; lo del proveedor queda aparte (648.90)',
@@ -96,9 +96,9 @@ select prueba.ok(prueba.cta('compra', prueba.id('imp'), 'inventario') = 37509
                  'Asiento: Dr. inventario 37,509 + ITBIS 6,090 / Cr. proveedor 24,759, aduana 9,650, fletes 8,100, gastos 1,090',
                  concat_ws(' · ', prueba.cta('compra', prueba.id('imp'), 'inventario'), prueba.cta('compra', prueba.id('imp'), 'itbis_compras'),
                            prueba.cta('compra', prueba.id('imp'), 'cxp'), prueba.cta('compra', prueba.id('imp'), 'aduana_por_pagar')));
-select prueba.ok((select abs(sum(l.cantidad * c.costo_unitario) - 37509) < 1 from entradas_lineas l join entradas_costos c on c.linea_id = l.id
-                   where l.entrada_id = prueba.id('imp')),
-                 'La suma del costo de las piezas es lo que entra al inventario (diferencia de centavos)');
+select prueba.ok((select sum(l.cantidad * c.costo_unitario) = round(10.30 * 63 * 1.535, 2) * 10 + round(58 * 63 * 1.535, 2) * 5
+                    from entradas_lineas l join entradas_costos c on c.linea_id = l.id where l.entrada_id = prueba.id('imp')),
+                 'Las piezas llevan el % de Expherto (su suma no tiene que ser igual a lo asentado)');
 select prueba.ok((select saldo = 24759 from vista_cxp where proveedor_id = prueba.id('ty')),
                  'Al proveedor se le debe solo la mercancía (24,759), no los gastos de importación',
                  (select saldo::text from vista_cxp where proveedor_id = prueba.id('ty')));
@@ -123,10 +123,21 @@ select prueba.ok(prueba.cta('pago_proveedor', prueba.id('pp'), 'cxp') = 0
                  'Anular el pago reversa su asiento y el saldo vuelve');
 
 -- ══ COMPRA LOCAL CON NCF E ITBIS ══
-select prueba.guarda('local', (orden_guardar(null, prueba.id('loc'), 'F-77', null, jsonb_build_array(
+select prueba.guarda('local', (orden_guardar(null, prueba.id('loc'), null, null, jsonb_build_array(
   jsonb_build_object('pieza_id', prueba.pz('F-LOCAL'), 'cantidad', 10, 'costo', 100, 'margen', 50))) ->> 'id')::bigint);
-select prueba.falla(format($$select ordenada_recibir(%s, null, '[]', '{"ncf": "B01-77"}')$$, prueba.id('local')), 'NCF no es válido', 'El NCF de la compra se valida');
-select ordenada_recibir(prueba.id('local'), null, '[]', '{"ncf": "B0100000077", "itbis_proveedor": 180}');
+select prueba.falla(format($$select ordenada_recibir(%s, null, '[]', null)$$, prueba.id('local')), 'Faltan los datos de la factura', 'Sin los datos de la factura no se recibe');
+select prueba.falla(format($$select ordenada_recibir(%s, null, '[]', '{"dias_credito": 30, "descuento": 0, "ncf": "B0100000077", "itbis_proveedor": 180}')$$, prueba.id('local')),
+                    'número de factura', 'Pide el número de factura');
+select prueba.falla(format($$select ordenada_recibir(%s, null, '[]', '{"factura": "121662", "descuento": 0, "ncf": "B0100000077", "itbis_proveedor": 180}')$$, prueba.id('local')),
+                    'condiciones de pago', 'Pide las condiciones de pago');
+select prueba.falla(format($$select ordenada_recibir(%s, null, '[]', '{"factura": "121662", "dias_credito": 30, "ncf": "B0100000077", "itbis_proveedor": 180}')$$, prueba.id('local')),
+                    'descuento', 'Pide el descuento (0 si no tiene)');
+select prueba.falla(format($$select ordenada_recibir(%s, null, '[]', '{"factura": "121662", "dias_credito": 30, "descuento": 0, "itbis_proveedor": 180}')$$, prueba.id('local')),
+                    'NCF', 'Compra local: pide el NCF');
+select prueba.falla(format($$select ordenada_recibir(%s, null, '[]', '{"factura": "121662", "dias_credito": 30, "descuento": 0, "ncf": "B0100000077"}')$$, prueba.id('local')),
+                    'ITBIS', 'Compra local: pide el ITBIS');
+select prueba.falla(format($$select ordenada_recibir(%s, null, '[]', '{"factura": "121662", "dias_credito": 30, "descuento": 0, "ncf": "B01-77", "itbis_proveedor": 180}')$$, prueba.id('local')), 'NCF no es válido', 'El NCF de la compra se valida');
+select ordenada_recibir(prueba.id('local'), null, '[]', '{"factura": "121662", "dias_credito": 30, "descuento": 0, "ncf": "B0100000077", "itbis_proveedor": 180}');
 set constraints all immediate;
 select prueba.ok((select ncf = 'B0100000077' and itbis = 180 from entradas where id = prueba.id('local'))
                  and (select costo = 100 from piezas_costos where pieza_id = prueba.pz('F-LOCAL')),
@@ -142,6 +153,8 @@ select prueba.ok((select (x ->> 'total')::numeric = 1000 and (x ->> 'itbis')::nu
 select prueba.ok((select x ->> 'falta' like 'Importación%' and (x ->> 'total')::numeric = 24759
                     from r606, jsonb_array_elements(r -> 'pendientes') x where x ->> 'origen' = 'compra' and (x ->> 'id')::bigint = prueba.id('imp')),
                  '606: la importación sale aparte (no lleva NCF; va con la DUA)');
+select prueba.ok((select documento = '121662' and dias_credito = 30 and vence = ncf_fecha + 30 from entradas where id = prueba.id('local')),
+                 'Guarda la factura, las condiciones y el vencimiento (fecha + 30 días)');
 select fiscal_606_editar('compra', prueba.id('local'), '{"itbis": 200}', 'El ITBIS de la factura era 200');
 set constraints all immediate;
 select prueba.ok((select coalesce(sum(l.debe - l.haber) filter (where c.clave_sistema = 'itbis_compras'), 0) = 20
@@ -150,6 +163,16 @@ select prueba.ok((select coalesce(sum(l.debe - l.haber) filter (where c.clave_si
                    where a.origen = 'compra_itbis')
                  and (select saldo = 1200 from vista_cxp where proveedor_id = prueba.id('loc')),
                  'Corregir el ITBIS de la compra: asiento por la diferencia y se le debe 1,200');
+-- Descuento de la factura (como Expherto: 2,740.40 − 8 % = 2,521.17; ITBIS 18 % = 453.81).
+select prueba.guarda('desc', (orden_guardar(null, prueba.id('loc'), null, null, jsonb_build_array(
+  jsonb_build_object('pieza_id', prueba.pz('F-LOCAL'), 'cantidad', 1, 'costo', 2740.40, 'margen', 50))) ->> 'id')::bigint);
+select ordenada_recibir(prueba.id('desc'), null, '[]', '{"factura": "121663", "dias_credito": 30, "descuento": 8, "ncf": "E310000025856", "itbis_proveedor": 453.81}');
+set constraints all immediate;
+select prueba.ok((select c.costo_unitario = 2521.17 and c.costo_proveedor = 2521.17 from entradas_costos c join entradas_lineas l on l.id = c.linea_id where l.entrada_id = prueba.id('desc'))
+                 and (select descuento = 219.23 and descuento_pct = 8 from entradas where id = prueba.id('desc'))
+                 and _monto_entrada(prueba.id('desc')) = 2974.98,
+                 'Descuento 8 %: el costo baja a 2,521.17 y se le debe 2,521.17 + ITBIS 453.81',
+                 (select descuento::text from entradas where id = prueba.id('desc')) || ' · ' || _monto_entrada(prueba.id('desc')));
 select prueba.ok((select count(*) = 0 from (select a.id from asientos a join asiento_lineas l on l.asiento_id = a.id
                     group by a.id having sum(l.debe) <> sum(l.haber)) x),
                  'Todos los asientos cuadran');

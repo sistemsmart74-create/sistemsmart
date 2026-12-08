@@ -28,6 +28,8 @@ begin
   perform set_config('request.jwt.claim.sub', coalesce(p_user::text, ''), true);
   if p_user is not null then execute 'set local role authenticated'; end if;
 end $$;
+create function prueba.fac(x jsonb default '{}') returns jsonb language sql immutable as $fac$
+  select '{"factura": "F-1", "dias_credito": 30, "descuento": 0, "ncf": "B0100000001", "itbis_proveedor": 0}'::jsonb || x $fac$;
 grant execute on all functions in schema prueba to authenticated;
 
 insert into auth.users (id, email) values
@@ -89,11 +91,12 @@ select prueba.guarda('oc', (orden_guardar(null, (select id from proveedores limi
 select prueba.ok((select estado from entradas where id = prueba.id('oc')) = 'borrador'
                  and (select sum(existencia) from piezas where referencia in ('A-1-R', 'A-2-R')) = 0,
                  'La orden queda en borrador y NO toca el inventario');
-select prueba.falla(format('select orden_enviar(%s)', prueba.id('oc')), 'permisos de entradas y de costos', 'Almacén sin costos no la envía');
+select prueba.falla(format('select ordenada_recibir(%s, null, %L, %L)', prueba.id('oc'), '[]', prueba.fac()), 'de costos', 'Almacén sin costos no la recibe');
 
 -- El admin pone costo y precio; el margen se calcula
 select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
-select prueba.falla(format('select orden_enviar(%s)', prueba.id('oc')), 'Falta el costo', 'Sin costo o precio no se envía');
+select prueba.falla(format('select orden_enviar(%s)', prueba.id('oc')), 'Recibir orden de compra', 'Nada se envía directo al inventario');
+select prueba.falla(format('select ordenada_recibir(%s, null, %L, %L)', prueba.id('oc'), '[]', prueba.fac()), 'Falta el costo', 'Sin costo o precio no se recibe');
 select orden_guardar(prueba.id('oc'), (select id from proveedores limit 1), 'FAC-77', 'Llegó completo',
   jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = 'A-1-R'), 'cantidad', 5, 'costo', 1000, 'precio', 1300),
                     jsonb_build_object('pieza_id', (select id from piezas where referencia = 'A-2-R'), 'cantidad', 2, 'costo', 500, 'precio', 800)));
@@ -112,33 +115,33 @@ select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
 select prueba.ok((select total_costo from vista_ordenes where id = prueba.id('oc')) = 7000,
                  'Si Almacén cambia la cantidad, se conservan los costos del admin (6 × 1000 + 2 × 500)');
 
-select orden_enviar(prueba.id('oc'));
+select ordenada_recibir(prueba.id('oc'), null, '[]', prueba.fac());
 select prueba.ok((select string_agg(existencia || '/' || precio, ' ' order by referencia) from piezas where referencia in ('A-1-R', 'A-2-R'))
                  = '6/1300.00 2/800.00', 'Enviar al inventario: suma la existencia y pone el precio de venta');
 select prueba.ok((select costo || '/' || margen from piezas_costos where pieza_id = (select id from piezas where referencia = 'A-1-R')) = '1000.00/30.00',
                  'Guarda costo y margen en la pieza');
 select prueba.ok(exists (select 1 from movimientos where entrada_id = prueba.id('oc') and tipo = 'entrada' and motivo like 'Orden de compra%'),
                  'Queda en el kardex como entrada de la orden');
-select prueba.falla(format('select orden_enviar(%s)', prueba.id('oc')), 'ya se envió', 'Una orden no se envía dos veces');
+select prueba.falla(format('select ordenada_recibir(%s, null, %L, %L)', prueba.id('oc'), '[]', prueba.fac()), 'ya se recibió', 'Una orden no se recibe dos veces');
 select prueba.falla(format('select orden_guardar(%s, null, null, null, %L)', prueba.id('oc'), jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = 'A-1-R'), 'cantidad', 1))),
                     'ya se envió', 'Una orden enviada ya no se edita');
 
 -- Segunda orden con otro costo: costo promedio
-select prueba.guarda('oc2', (orden_guardar(null, null, null, null,
+select prueba.guarda('oc2', (orden_guardar(null, (select id from proveedores limit 1), null, null,
   jsonb_build_array(jsonb_build_object('pieza_id', (select id from piezas where referencia = 'A-1-R'), 'cantidad', 6, 'costo', 1200, 'precio', 1500))) ->> 'id')::bigint);
-select orden_enviar(prueba.id('oc2'));
+select ordenada_recibir(prueba.id('oc2'), null, '[]', prueba.fac());
 select prueba.ok((select costo || '/' || margen from piezas_costos where pieza_id = (select id from piezas where referencia = 'A-1-R')) = '1200.00/25.00'
                  and (select existencia || '/' || precio from piezas where referencia = 'A-1-R') = '12/1500.00',
                  'La pieza queda con el costo de la última compra (1200), su margen (25 %) y el precio nuevo');
 
 -- Margen por pieza: costo + margen → el sistema calcula el precio
-select prueba.guarda('oc4', (orden_guardar(null, null, null, null, jsonb_build_array(
+select prueba.guarda('oc4', (orden_guardar(null, (select id from proveedores limit 1), null, null, jsonb_build_array(
   jsonb_build_object('pieza_id', (select id from piezas where referencia = 'A-1-R'), 'cantidad', 1, 'costo', 1000, 'margen', 40),
   jsonb_build_object('pieza_id', (select id from piezas where referencia = 'A-2-R'), 'cantidad', 1, 'costo', 500, 'margen', 10))) ->> 'id')::bigint);
 select prueba.ok((select string_agg(l.precio_nuevo::text, ',' order by c.costo_unitario desc) from entradas_lineas l
                     join entradas_costos c on c.linea_id = l.id where l.entrada_id = prueba.id('oc4')) = '1400.00,550.00',
                  'Cada pieza con su margen: 1000 + 40 % = 1,400; 500 + 10 % = 550');
-select orden_enviar(prueba.id('oc4'));
+select ordenada_recibir(prueba.id('oc4'), null, '[]', prueba.fac());
 select prueba.ok((select string_agg(c.costo || '/' || c.margen || '/' || p.precio, ' ' order by p.referencia)
                     from piezas p join piezas_costos c on c.pieza_id = p.id where p.referencia in ('A-1-R', 'A-2-R'))
                  = '1000.00/40.00/1400.00 500.00/10.00/550.00',

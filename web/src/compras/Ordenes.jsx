@@ -6,7 +6,7 @@ import { fecha, numeroDoc, rd } from "../lib/formato";
 import { Cargando, MensajeError, Titulo, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
 
-// Órdenes de compra: la mercancía entra al inventario SOLO al tocar "Enviar al inventario".
+// Órdenes de compra: la mercancía entra al inventario SOLO al tocar "Recibir orden de compra" (con los datos de la factura).
 export const ESTADOS_ORDEN = {
   borrador: { texto: "Borrador", clase: "bg-amber-50 text-aviso" },
   ordenada: { texto: "Ordenada · en camino", clase: "bg-sky-50 text-sky-800" },

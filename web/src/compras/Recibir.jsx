@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
-import { pct, rd } from "../lib/formato";
+import { hoyRD, pct, rd } from "../lib/formato";
 import { Aviso, Campo, Cargando, MensajeError } from "../lib/ui";
 import Icono from "../lib/Icono";
 
 // Recibir la orden ordenada (compras fase 3, rpc ordenada_recibir): llega el contenedor.
 // Costo RD$ = precio del proveedor × tasa del día. Margen = el último de cada pieza (así el precio sigue al costo);
 // el admin puede cambiar margen o precio. Lo que no llegó vuelve al backorder.
-// Compra internacional: «Liquidación aduanal» (como la del BL): los gastos sin ITBIS se reparten por valor
-// (factor = 1 + gastos ÷ mercancía en RD$) y entran al costo de cada pieza. Compra local: NCF e ITBIS de la factura.
+// Compra internacional: «Liquidación aduanal» (como la del BL). % de gastos como Expherto (0026):
+// (total gastos − ITBIS de aduana) ÷ valor FOB (sin FOB, ÷ mercancía); costo = US$ × tasa × (1 + %).
+// Datos de la factura OBLIGATORIOS en toda compra (0027, como la recepción de Expherto): número de factura,
+// condiciones (días), descuento %; la local además NCF e ITBIS. El descuento baja el costo de cada pieza.
 export const MARGEN_ALTO = 100;
 export const MARGEN_BAJO = 80;
 
@@ -30,10 +32,11 @@ export const totalesLiquidacion = (l) => ({
   locales: LOCALES.reduce((s, [k]) => s + num(l[k]), 0),
   itbis: num(l.itbis_aduana) + num(l.itbis_locales),
   capitalizable: capitalizable(l),
+  reparto: capitalizable(l) + num(l.itbis_locales),     // lo que reparte Expherto: todo menos el ITBIS de aduana
 });
 
 export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
-  const { perfil, empresa } = useSesion();
+  const { perfil, empresa, opciones } = useSesion();
   const admin = !!perfil.es_admin;
   const sobrePrecio = empresa.margen_modo === "precio";
   const enDolares = orden.moneda === "USD";
@@ -41,17 +44,22 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
   const [tasa, setTasa] = useState("");
   const [conLiq, setConLiq] = useState(enDolares);
   const [liq, setLiq] = useState({ bl: "", naviera: "", contenedores: "", dua: "", ...Object.fromEntries(MONTOS.map((k) => [k, ""])) });
-  const [fiscal, setFiscal] = useState({ ncf: "", itbis_proveedor: "" });
+  const [fac, setFac] = useState({ factura: orden.documento || "", fecha: hoyRD(), dias: "", descuento: "", ncf: "", itbis: "" });
+  const [prov, setProv] = useState(null);
+  const ponFac = (k, v) => setFac((f) => ({ ...f, [k]: v }));
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
 
   useEffect(() => {
     (async () => {
       try {
-        const [ls, ultima] = await Promise.all([
+        const [ls, ultima, pr] = await Promise.all([
           q(db.rpc("ordenada_para_recibir", { p_orden: orden.id })),
           enDolares ? q(db.from("vista_ordenes").select("tasa, enviada_en").gt("tasa", 0).order("enviada_en", { ascending: false }).limit(1)) : [],
+          orden.proveedor_id ? q(db.from("proveedores").select("nombre, origen, dias_credito, rnc").eq("id", orden.proveedor_id)) : [],
         ]);
+        setProv(pr[0] ?? null);
+        if (pr[0]) setFac((f) => ({ ...f, dias: f.dias === "" ? String(pr[0].dias_credito ?? 0) : f.dias }));
         setLineas(ls.map((l) => ({ ...l, llego: String(l.cantidad), margen: "", precio: "" })));
         if (ultima[0]?.tasa) setTasa(String(ultima[0].tasa));
       } catch (e) { setError(e.message); }
@@ -61,15 +69,21 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
   if (!lineas) return error ? <MensajeError>{error}</MensajeError> : <Cargando />;
 
   const t = enDolares ? Number(tasa) : 1;
-  // Mercancía en RD$ de lo que llega (base del reparto) y factor de gastos.
-  const mercancia = lineas.reduce((s, l) => s + (Number(l.llego) || 0) * (l.costo_moneda != null && t > 0 ? r2(Number(l.costo_moneda) * t) : 0), 0);
+  const local = !enDolares && prov?.origen !== "importado";
+  const d = 1 - Math.min(Math.max(num(fac.descuento), 0), 99.999) / 100;   // descuento de la factura
+  // Mercancía en RD$ de lo que llega (bruta y con descuento) y factor de gastos (÷ valor FOB; sin él, ÷ mercancía), igual que la base.
+  const bruto = lineas.reduce((s, l) => s + (Number(l.llego) || 0) * (l.costo_moneda != null && t > 0 ? r2(Number(l.costo_moneda) * t) : 0), 0);
+  const mercancia = lineas.reduce((s, l) => s + (Number(l.llego) || 0) * (l.costo_moneda != null && t > 0 ? r2(Number(l.costo_moneda) * d * t) : 0), 0);
+  const tasaIt = Number(opciones?.itbis_tasa) || 18;
+  const itbisSugerido = r2(mercancia * tasaIt / 100);
   const tl = totalesLiquidacion(liq);
-  const factor = conLiq && tl.capitalizable > 0 && mercancia > 0 ? 1 + tl.capitalizable / mercancia : 1;
+  const divisor = num(liq.valor_fob) > 0 ? num(liq.valor_fob) : mercancia;
+  const factor = conLiq && tl.reparto > 0 && divisor > 0 ? 1 + tl.reparto / divisor : 1;
   const precioDe = (c, m) => (c > 0 && m >= 0 && !(sobrePrecio && m >= 100) ? r2(sobrePrecio ? c / (1 - m / 100) : c * (1 + m / 100)) : null);
   const margenDe = (c, p) => (c > 0 && p > 0 ? r2(sobrePrecio ? (1 - c / p) * 100 : (p / c - 1) * 100) : null);
   /** Lo que va a quedar en cada pieza (la misma cuenta que la base). */
   const calc = (l) => {
-    const costo = t > 0 && l.costo_moneda != null ? r2(Number(l.costo_moneda) * t * factor) : null;
+    const costo = t > 0 && l.costo_moneda != null ? r2(Number(l.costo_moneda) * d * t * factor) : null;
     if (l.precio !== "" && Number(l.precio) > 0) return { costo, precio: Number(l.precio), margen: margenDe(costo, Number(l.precio)) };
     const base = l.margen_linea ?? l.margen_anterior;       // el de la línea (borrador) o el último de la pieza
     const m = l.margen !== "" ? Number(l.margen) : base != null ? Number(base) : null;
@@ -87,6 +101,12 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
   async function recibir() {
     setError("");
     if (enDolares && !(t > 0)) return setError("Escriba la tasa del dólar de hoy.");
+    if (!orden.proveedor_id) return setError("Elija el proveedor de la orden antes de recibirla.");
+    if (!fac.factura.trim()) return setError("Escriba el número de factura del proveedor.");
+    if (fac.dias === "" || !Number.isInteger(Number(fac.dias)) || Number(fac.dias) < 0) return setError("Escriba las condiciones de pago (días de crédito; 0 = contado).");
+    if (fac.descuento === "" || !(Number(fac.descuento) >= 0 && Number(fac.descuento) < 100)) return setError("Escriba el descuento de la factura en % (0 si no tiene).");
+    if (local && !fac.ncf.trim()) return setError("Escriba el NCF de la factura del proveedor.");
+    if (local && (fac.itbis === "" || !(Number(fac.itbis) >= 0))) return setError("Escriba el ITBIS de la factura (0 si no tiene)."); 
     if (filas.some((f) => !Number.isInteger(f.n) || f.n < 0 || f.n > f.l.cantidad)) return setError("Revise lo que llegó: entero, de 0 a lo ordenado.");
     if (!llegan.length) return setError("No llegó nada: si el contenedor no viene, anule la orden.");
     if (sinPrecio.length) return setError(`Falta margen o precio en: ${sinPrecio.map((f) => f.l.referencia).join(", ")}`);
@@ -102,7 +122,9 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
         })),
         p_liquidacion: {
           ...(conLiq ? { ...liq, ...Object.fromEntries(MONTOS.map((k) => [k, num(liq[k])])) } : {}),
-          ...(!enDolares ? { ncf: fiscal.ncf || null, itbis_proveedor: num(fiscal.itbis_proveedor) } : {}),
+          factura: fac.factura.trim(), fecha_factura: fac.fecha || null, dias_credito: Number(fac.dias), descuento: Number(fac.descuento),
+          ...(local || fac.ncf.trim() ? { ncf: fac.ncf.trim() || null } : {}),
+          ...(local ? { itbis_proveedor: Number(fac.itbis) } : {}),
         },
       }));
       onListo(r);
@@ -113,7 +135,7 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
     <section className="tarjeta mb-4 overflow-hidden">
       <div className="flex flex-wrap items-end gap-4 border-b border-borde p-4">
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-semibold">{orden.estado === "borrador" ? "Dar entrada al inventario" : "Recibir la orden"}</h2>
+          <h2 className="text-lg font-semibold">Recibir orden de compra</h2>
           <p className="text-sm text-suave">
             Escriba lo que llegó. Cada pieza mantiene su último margen{admin ? "; puede cambiar margen o precio" : " (el margen y el precio los cambia el administrador)"}.
             Lo que no llegó vuelve al backorder.
@@ -127,13 +149,35 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
         )}
       </div>
 
-      {!enDolares && (
-        <div className="grid gap-3 border-b border-borde p-4 sm:grid-cols-[14rem_12rem_1fr]">
-          <Campo etiqueta="NCF de la factura del proveedor"><input className="campo font-mono uppercase" value={fiscal.ncf} placeholder="B0100000001" onChange={(e) => setFiscal((f) => ({ ...f, ncf: e.target.value }))} /></Campo>
-          <Campo etiqueta="ITBIS de la factura (RD$)"><input className="campo text-right tabular-nums" inputMode="decimal" value={fiscal.itbis_proveedor} placeholder="0.00" onChange={(e) => setFiscal((f) => ({ ...f, itbis_proveedor: e.target.value }))} /></Campo>
-          <p className="self-end pb-2 text-xs text-suave">El ITBIS no entra al costo de las piezas: va como crédito fiscal, se suma a lo que se le debe al proveedor y sale en el 606.</p>
+      <div className="border-b border-borde p-4">
+        <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
+          <span className="font-medium">Datos de la factura</span>
+          <span className="text-xs text-suave">{prov ? `${prov.nombre}${prov.rnc ? ` · RNC ${prov.rnc}` : ""} · ${local ? "proveedor local" : "importación"}` : "Sin proveedor"} · todos obligatorios</span>
         </div>
-      )}
+        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <Campo etiqueta="No. de factura"><input className="campo font-mono" value={fac.factura} onChange={(e) => ponFac("factura", e.target.value)} placeholder="121662" /></Campo>
+          <Campo etiqueta="Fecha de la factura"><input type="date" className="campo" value={fac.fecha} onChange={(e) => ponFac("fecha", e.target.value)} /></Campo>
+          <Campo etiqueta="Condiciones (días)">
+            <input type="number" min="0" step="1" className="campo text-right tabular-nums" value={fac.dias} onChange={(e) => ponFac("dias", e.target.value)} placeholder="0 = contado" />
+          </Campo>
+          <Campo etiqueta="Descuento %"><input type="number" min="0" max="99.99" step="0.01" className="campo text-right tabular-nums" value={fac.descuento} onChange={(e) => ponFac("descuento", e.target.value)} placeholder="0" /></Campo>
+          {local && <Campo etiqueta="No. de NCF"><input className="campo font-mono uppercase" value={fac.ncf} placeholder="B0100000001 / E310000000001" onChange={(e) => ponFac("ncf", e.target.value)} /></Campo>}
+          {local && (
+            <Campo etiqueta={`ITBIS (RD$)`}>
+              <input className="campo text-right tabular-nums" inputMode="decimal" value={fac.itbis} placeholder="0.00" onChange={(e) => ponFac("itbis", e.target.value)} />
+              {mercancia > 0 && <button type="button" className="btn-fantasma px-0 py-0.5 text-xs" onClick={() => ponFac("itbis", String(itbisSugerido))}>{tasaIt} % = {rd(itbisSugerido)}</button>}
+            </Campo>
+          )}
+        </div>
+        <dl className="mt-3 grid max-w-xl gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+          <Fila t="Monto" v={rd(bruto)} />
+          <Fila t={`− Descuento ${num(fac.descuento) ? pct(num(fac.descuento)) : ""}`} v={rd(r2(bruto - mercancia))} />
+          {local && <Fila t="+ ITBIS" v={rd(num(fac.itbis))} />}
+          <Fila t="Neto (se le debe al proveedor)" v={rd(mercancia + (local ? num(fac.itbis) : 0))} fuerte />
+          {fac.fecha && fac.dias !== "" && <Fila t="Vence" v={new Date(new Date(fac.fecha + "T12:00").getTime() + Number(fac.dias) * 864e5).toLocaleDateString("es-DO")} />}
+        </dl>
+        {local && <p className="mt-2 text-xs text-suave">El ITBIS no entra al costo de las piezas: va como crédito fiscal, se suma a lo que se le debe al proveedor y sale en el 606. El descuento sí baja el costo.</p>}
+      </div>
 
       <div className="border-b border-borde p-4">
         <label className="inline-flex items-center gap-2 text-sm font-medium">
@@ -159,10 +203,13 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
                   <Fila t="Total gastos" v={rd(tl.aduana + tl.locales)} />
                   <Fila t="Total general" v={rd(mercancia + tl.aduana + tl.locales)} fuerte />
                   <Fila t="ITBIS (crédito fiscal)" v={rd(tl.itbis)} />
-                  <Fila t="Gastos que van al costo" v={rd(tl.capitalizable)} />
-                  <Fila t="% de gastos" v={mercancia > 0 ? pct(r2((factor - 1) * 100)) : "—"} fuerte />
+                  <Fila t="Gastos sin ITBIS de aduana" v={rd(tl.reparto)} />
+                  <Fila t="% de gastos" v={divisor > 0 ? pct(r2((factor - 1) * 100)) : "—"} fuerte />
                 </dl>
-                <p className="mt-2 text-xs text-suave">Costo de cada pieza = precio US$ × tasa × {factor.toFixed(4)}. Los dos ITBIS no entran al costo.</p>
+                <p className="mt-2 text-xs text-suave">
+                  % de gastos = gastos sin ITBIS de aduana ÷ {num(liq.valor_fob) > 0 ? "valor FOB" : "mercancía (falta el valor FOB)"}.
+                  Costo de cada pieza = precio US$ × tasa × {factor.toFixed(4)}.
+                </p>
               </div>
             </div>
           </div>

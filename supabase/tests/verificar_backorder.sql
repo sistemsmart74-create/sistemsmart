@@ -136,7 +136,7 @@ select prueba.ok((select despachada = 8 from prueba.bol('92102-D0000', 'ty')) an
 select prueba.ok((select unidades_pendientes = 5 and unidades_despachadas = 14 and monto_pendiente = 2 * 35.30 + 3 * 28 from vista_backorders where id = prueba.id('bo')),
                  'La lista de backorders resume pendientes, despachadas y monto pendiente');
 select prueba.ok((select total_moneda = 486 and estado = 'ordenada' from vista_ordenes where id = prueba.id('oc')), 'La lista de órdenes muestra el total en dólares');
-select prueba.falla(format('select orden_enviar(%s)', prueba.id('oc')), 'ya se envió', 'Una ordenada no entra al inventario por el camino del borrador');
+select prueba.falla(format('select orden_enviar(%s)', prueba.id('oc')), 'Recibir orden de compra', 'Una ordenada no entra al inventario por el camino del borrador');
 select prueba.falla(format('select backorder_cambiar(%s, 7, 35.30)', (prueba.bol('92102-D0000', 'ty')).id), 'despacharon', 'La cantidad no baja de lo ya despachado');
 select backorder_quitar((prueba.bol('1734597810', 'ty')).id);
 select prueba.ok((select count(*) = 0 from backorder_lineas where pieza_id = prueba.pz('1734597810')), 'Quitar una pieza sin nada despachado');

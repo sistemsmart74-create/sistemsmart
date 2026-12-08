@@ -35,6 +35,8 @@ create function prueba.lin(p_ref text) returns bigint language sql stable securi
 create function prueba.bol(p_ref text, p_prov text) returns backorder_lineas language sql stable security definer as $$
   select l.* from backorder_lineas l join backorders b on b.id = l.backorder_id
    where l.pieza_id = prueba.pz(p_ref) and b.proveedor_id = prueba.id(p_prov) $$;
+create function prueba.fac(x jsonb default '{}') returns jsonb language sql immutable as $fac$
+  select '{"factura": "F-1", "dias_credito": 30, "descuento": 0, "ncf": "B0100000001", "itbis_proveedor": 0}'::jsonb || x $fac$;
 grant execute on all functions in schema prueba to authenticated;
 
 insert into auth.users (id, email) values
@@ -98,17 +100,17 @@ select prueba.como('aaaaaaaa-0000-0000-0000-000000000002');
 select prueba.falla(format('select ordenada_recibir(%s, 60)', prueba.id('oc')), 'costos', 'Sin «costos» no se recibe');
 select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
 select prueba.falla(format('select ordenada_recibir(%s, null)', prueba.id('oc')), 'tasa del dólar', 'En dólares pide la tasa');
-select prueba.falla(format('select ordenada_recibir(%s, 60)', prueba.id('oc')), 'no tiene margen anterior', 'Pieza sin margen anterior: pide margen o precio');
-select prueba.falla(format($q$select ordenada_recibir(%s, 60, '[{"linea_id": %s, "cantidad": 7}, {"linea_id": %s, "margen": 80}]')$q$, prueba.id('oc'),
+select prueba.falla(format('select ordenada_recibir(%s, 60, %L, %L)', prueba.id('oc'), '[]', prueba.fac()), 'no tiene margen anterior', 'Pieza sin margen anterior: pide margen o precio');
+select prueba.falla(format($q$select ordenada_recibir(%s, 60, '[{"linea_id": %s, "cantidad": 7}, {"linea_id": %s, "margen": 80}]', %L)$q$, prueba.id('oc'),
                            (select linea_id from ordenada_para_recibir(prueba.id('oc')) where referencia = '92102-D0000'),
-                           (select linea_id from ordenada_para_recibir(prueba.id('oc')) where referencia = '92101-D0000')),
+                           (select linea_id from ordenada_para_recibir(prueba.id('oc')) where referencia = '92101-D0000'), prueba.fac()),
                     'llegaron 7', 'No se recibe más de lo ordenado');
 select prueba.ok((select estado = 'ordenada' from entradas where id = prueba.id('oc')), 'Si algo falla no se recibe nada');
 create temp table prueba_lin as select * from ordenada_para_recibir(prueba.id('oc'));
 grant select on prueba_lin to authenticated;
 select prueba.ok((select (r ->> 'faltan')::int = 2 and (r ->> 'unidades')::int = 10 from ordenada_recibir(prueba.id('oc'), 60.5, jsonb_build_array(
                     jsonb_build_object('linea_id', (select linea_id from prueba_lin where referencia = '92102-D0000')),
-                    jsonb_build_object('linea_id', (select linea_id from prueba_lin where referencia = '92101-D0000'), 'cantidad', 4, 'margen', 80))) r),
+                    jsonb_build_object('linea_id', (select linea_id from prueba_lin where referencia = '92101-D0000'), 'cantidad', 4, 'margen', 80)), prueba.fac()) r),
                  'Recibir: llegaron 6 + 4 (faltan 2)');
 set constraints all immediate;
 select prueba.ok((select estado = 'costeada' and tasa = 60.5 and enviada_en is not null from entradas where id = prueba.id('oc')), 'La orden queda recibida con la tasa del día');
@@ -132,7 +134,7 @@ select prueba.como(null);
 update usuarios set permisos = '{entradas,costos}' where usuario = 'alma';
 select prueba.como('aaaaaaaa-0000-0000-0000-000000000002');
 select ordenada_recibir(prueba.id('oc2'), 70, jsonb_build_array(jsonb_build_object(
-  'linea_id', (select l.id from entradas_lineas l where l.entrada_id = prueba.id('oc2')), 'margen', 300)));
+  'linea_id', (select l.id from entradas_lineas l where l.entrada_id = prueba.id('oc2')), 'margen', 300)), prueba.fac());
 select prueba.ok((select c.costo = 2310 and c.margen = 80 and p.precio = 4158 from piezas p join piezas_costos c on c.pieza_id = p.id where p.id = prueba.pz('92101-D0000')),
                  'Quien no es admin no cambia el margen: se usa el último (80 %)',
                  (select row(c.costo, c.margen, p.precio)::text from piezas p join piezas_costos c on c.pieza_id = p.id where p.id = prueba.pz('92101-D0000')));
@@ -140,7 +142,7 @@ select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
 select backorder_agregar(prueba.id('ty'), prueba.pz('92101-D0000'), 1, 20);
 select prueba.guarda('oc3', (backorder_ordenar(prueba.id('bo'), '[{"referencia": "92101-D0000", "cantidad": 1}]', 'INV-3', null) ->> 'id')::bigint);
 select ordenada_recibir(prueba.id('oc3'), 70, jsonb_build_array(jsonb_build_object(
-  'linea_id', (select l.id from entradas_lineas l where l.entrada_id = prueba.id('oc3')), 'precio', 2800)));
+  'linea_id', (select l.id from entradas_lineas l where l.entrada_id = prueba.id('oc3')), 'precio', 2800)), prueba.fac());
 select prueba.ok((select c.margen = 100 and p.precio = 2800 from piezas p join piezas_costos c on c.pieza_id = p.id where p.id = prueba.pz('92101-D0000')),
                  'El admin pone el precio: el margen sale de ese precio (100 %)');
 
@@ -150,8 +152,9 @@ select prueba.guarda('usd', (orden_guardar(null, prueba.id('ty'), 'F-9', null,
 select prueba.ok((select e.moneda = 'USD' and c.costo_moneda = 15 and c.costo_unitario is null and l.precio_nuevo is null and c.margen = 50
                     from entradas e join entradas_lineas l on l.entrada_id = e.id join entradas_costos c on c.linea_id = l.id where e.id = prueba.id('usd')),
                  'Proveedor en dólares: la orden se arma en US$ (costo en pesos y precio al darle entrada)');
-select prueba.falla(format('select orden_enviar(%s)', prueba.id('usd')), 'Falta el costo', 'En dólares no entra sin la tasa');
-select ordenada_recibir(prueba.id('usd'), 60, '[]');
+select prueba.falla(format('select orden_enviar(%s)', prueba.id('usd')), 'Recibir orden de compra', 'Nada entra directo: toda compra pasa por «Recibir»');
+select prueba.falla(format('select ordenada_recibir(%s, null, %L, %L)', prueba.id('usd'), '[]', prueba.fac()), 'tasa del dólar', 'En dólares no entra sin la tasa');
+select ordenada_recibir(prueba.id('usd'), 60, '[]', prueba.fac());
 set constraints all immediate;
 select prueba.ok((select c.costo = 900 and c.margen = 50 and p.precio = 1350 and p.existencia = 2
                     from piezas p join piezas_costos c on c.pieza_id = p.id where p.id = prueba.pz('1734597810'))
