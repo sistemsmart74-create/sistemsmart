@@ -135,6 +135,7 @@ web/src/compras/Backorders.jsx         lista y detalle del backorder (pendiente/
 supabase/migrations/0029_almacenes_ordenes_transferencias.sql  almacenes, existencia por almacén, órdenes de venta (OC) y transferencias (TR); tests/verificar_almacenes.sql (51, con 0030)
 supabase/migrations/0030_transferencias_abastecimiento.sql  transferencias de abastecimiento (TA, numeración propia) y bitácora por transferencia
 supabase/migrations/0031_vendedores_migracion.sql  vendedores y comisiones, código de Expherto, carga migrar_* y reinicio de empresa; tests/verificar_vendedores.sql (28)
+supabase/migrations/0032_reiniciar_tablas_hijas.sql  el reinicio también vacía las tablas hijas sin empresa_id (conciliaciones_items)
 web/src/ventas/Vendedores.jsx          vendedores (% de comisión, usuario) y reporte de comisiones
 web/src/plataforma/Migracion.jsx       superusuario: cargar expherto.json por tandas (con avisos) y reiniciar la empresa
 scripts/expherto_exportar.ps1 · probar_migracion.mjs  sacar los datos de Expherto (SQL Server local) y ensayar la carga en PGlite

@@ -158,6 +158,13 @@ select prueba.ok((select j ->> 'actualizados' from prueba.res where k = 'pz2') =
 select prueba.como('bbbbbbbb-0000-0000-0000-000000000001');
 insert into piezas (nombre, referencia, calidad, precio) values ('FARO B', 'B-1-R', 'reemplazo', 10);
 select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
+-- Banco con conciliación y partidas (conciliaciones_items no lleva empresa_id)
+select prueba.guarda('bancoR', (cuenta_crear('Banco Reinicio', 'banco', '9', 5000) ->> 'id')::bigint);
+select prueba.guarda('concR', (conciliacion_iniciar(prueba.id('bancoR'), current_date - 1, current_date, 5000) ->> 'id')::bigint);
+select prueba.como(null);
+insert into conciliaciones_items (conciliacion_id, documento_tipo, documento_numero, monto, fecha)
+  values (prueba.id('concR'), 'otro', 'X-1', 10, current_date);
+select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
 select prueba.falla(format($$select plataforma_reiniciar(%s, 'emp-a')$$, prueba.id('empA')), 'superusuario', 'Solo el superusuario reinicia');
 select prueba.como('ffffffff-0000-0000-0000-000000000001');
 select prueba.falla(format($$select plataforma_reiniciar(%s, 'otra')$$, prueba.id('empA')), 'para confirmar', 'Pide el código de la empresa');
@@ -167,7 +174,10 @@ select prueba.ok((select count(*) from piezas where empresa_id = prueba.id('empA
                  + (select count(*) from conduces where empresa_id = prueba.id('empA')) + (select count(*) from facturas where empresa_id = prueba.id('empA'))
                  + (select count(*) from pagos where empresa_id = prueba.id('empA')) + (select count(*) from movimientos where empresa_id = prueba.id('empA'))
                  + (select count(*) from asientos where empresa_id = prueba.id('empA')) + (select count(*) from existencias where empresa_id = prueba.id('empA'))
-                 + (select count(*) from contadores where empresa_id = prueba.id('empA')) = 0,
+                 + (select count(*) from contadores where empresa_id = prueba.id('empA'))
+                 + (select count(*) from cuentas where empresa_id = prueba.id('empA'))
+                 + (select count(*) from conciliaciones_bancarias where empresa_id = prueba.id('empA'))
+                 + (select count(*) from conciliaciones_items where conciliacion_id = prueba.id('concR')) = 0,
                  'Reinicio: no queda nada de los datos de prueba');
 select prueba.ok((select count(*) from usuarios where empresa_id = prueba.id('empA')) = 2
                  and (select count(*) from almacenes where empresa_id = prueba.id('empA')) = 2
