@@ -124,7 +124,7 @@ select prueba.ok((select count(*) = 1 from asientos where origen = 'compra' and 
 select prueba.ok((select etapa = 'recibida' and costo = 605 from pieza_compras(prueba.pz('92102-D0000')) where etapa = 'recibida')
                  and (select en_camino is null from piezas_buscar(p_referencia => '92102-D0000')),
                  'La ficha muestra la compra recibida y ya no está en camino');
-select prueba.falla(format('select ordenada_recibir(%s, 60)', prueba.id('oc')), 'en camino', 'No se recibe dos veces');
+select prueba.falla(format('select ordenada_recibir(%s, 60)', prueba.id('oc')), 'ya se recibió', 'No se recibe dos veces');
 
 -- El precio lo puede poner el admin directo; otro usuario con «costos» recibe con el último margen.
 select prueba.guarda('oc2', (backorder_ordenar(prueba.id('bo'), '[{"referencia": "92101-D0000", "cantidad": 2}]', 'INV-2', null) ->> 'id')::bigint);
@@ -144,8 +144,63 @@ select ordenada_recibir(prueba.id('oc3'), 70, jsonb_build_array(jsonb_build_obje
 select prueba.ok((select c.margen = 100 and p.precio = 2800 from piezas p join piezas_costos c on c.pieza_id = p.id where p.id = prueba.pz('92101-D0000')),
                  'El admin pone el precio: el margen sale de ese precio (100 %)');
 
+-- ══ 0023: ORDEN EN DÓLARES (BORRADOR) ══
+select prueba.guarda('usd', (orden_guardar(null, prueba.id('ty'), 'F-9', null,
+  jsonb_build_array(jsonb_build_object('pieza_id', prueba.pz('1734597810'), 'cantidad', 2, 'costo', 15, 'margen', 50))) ->> 'id')::bigint);
+select prueba.ok((select e.moneda = 'USD' and c.costo_moneda = 15 and c.costo_unitario is null and l.precio_nuevo is null and c.margen = 50
+                    from entradas e join entradas_lineas l on l.entrada_id = e.id join entradas_costos c on c.linea_id = l.id where e.id = prueba.id('usd')),
+                 'Proveedor en dólares: la orden se arma en US$ (costo en pesos y precio al darle entrada)');
+select prueba.falla(format('select orden_enviar(%s)', prueba.id('usd')), 'Falta el costo', 'En dólares no entra sin la tasa');
+select ordenada_recibir(prueba.id('usd'), 60, '[]');
+set constraints all immediate;
+select prueba.ok((select c.costo = 900 and c.margen = 50 and p.precio = 1350 and p.existencia = 2
+                    from piezas p join piezas_costos c on c.pieza_id = p.id where p.id = prueba.pz('1734597810'))
+                 and (select tasa = 60 and estado = 'costeada' from entradas where id = prueba.id('usd')),
+                 'Al darle entrada: 15 US$ × 60 = 900, con el margen de la línea (50 %)');
+
+-- ══ 0023: CORREGIR LA ORDENADA ══
+select backorder_agregar(prueba.id('ty'), prueba.pz('92102-D0000'), 5, 10);
+select prueba.guarda('oc4', (backorder_ordenar(prueba.id('bo'), '[{"referencia": "92102-D0000", "cantidad": 3}]', 'INV-4', null) ->> 'id')::bigint);
+select ordenada_editar(prueba.id('oc4'), 'INV-4B', current_date + 5, 'corregida',
+  jsonb_build_array(jsonb_build_object('linea_id', (select id from entradas_lineas where entrada_id = prueba.id('oc4')), 'cantidad', 5, 'precio', 12)));
+select prueba.ok((select e.documento = 'INV-4B' and e.llegada = current_date + 5 and l.cantidad = 5 and c.costo_moneda = 12
+                    from entradas e join entradas_lineas l on l.entrada_id = e.id join entradas_costos c on c.linea_id = l.id where e.id = prueba.id('oc4'))
+                 and (select despachada = cantidad from prueba.bol('92102-D0000', 'ty')),
+                 'Corregir la ordenada: factura, llegada, cantidad y precio (el backorder se ajusta)');
+select prueba.falla(format($q$select ordenada_editar(%s, 'X', null, null, '[{"linea_id": %s, "cantidad": 6}]')$q$, prueba.id('oc4'),
+                           (select id from entradas_lineas where entrada_id = prueba.id('oc4'))), 'solo quedan', 'No pasa de lo que hay en el backorder');
+select prueba.falla(format($q$select ordenada_editar(%s, 'X', null, null, '[{"linea_id": %s, "cantidad": 0}]')$q$, prueba.id('oc4'),
+                           (select id from entradas_lineas where entrada_id = prueba.id('oc4'))), 'sin piezas', 'No queda una orden sin piezas');
+select ordenada_editar(prueba.id('oc'), 'INV-1-OK', null, 'ya recibida');
+select prueba.ok((select documento = 'INV-1-OK' from entradas where id = prueba.id('oc')), 'En la orden recibida se corrige la factura y las notas');
+select prueba.falla(format($q$select ordenada_editar(%s, 'X', null, null, '[{"linea_id": 1, "cantidad": 1}]')$q$, prueba.id('oc')),
+                    'ajuste de inventario', 'Lo recibido no cambia cantidades ni costos');
+
+-- ══ 0023: CORREGIR EL PRECIO DE UNA RESPUESTA ══
+select cotizacion_respuesta_cambiar(prueba.lin('04711-T5R-A90ZZ'), prueba.id('kpr'), 44);
+select prueba.ok((select precio = 44 from cotizacion_respuestas where linea_id = prueba.lin('04711-T5R-A90ZZ') and proveedor_id = prueba.id('kpr')),
+                 'Se corrige el precio que dio un proveedor');
+select cotizacion_respuesta_cambiar(prueba.lin('04711-T5R-A90ZZ'), prueba.id('kpr'), null);
+select prueba.ok((select count(*) = 0 from cotizacion_respuestas where linea_id = prueba.lin('04711-T5R-A90ZZ') and proveedor_id = prueba.id('kpr')),
+                 'Precio vacío: se borra esa respuesta');
+select prueba.falla(format('select cotizacion_respuesta_cambiar(%s, %s, 1)', prueba.lin('92102-D0000'), prueba.id('ty')), 'backorder',
+                    'Lo que ya está en el backorder se corrige allí');
+
+-- ══ 0023: EL PROVEEDOR PASA A DÓLARES ══
+insert into proveedores (nombre, origen, moneda) values ('Local SRL', 'importado', 'DOP');
+select prueba.guarda('loc', id) from proveedores where nombre = 'Local SRL';
+select backorder_agregar(prueba.id('loc'), prueba.pz('1734597810'), 2, 30);
+select prueba.guarda('lococ', (orden_guardar(null, prueba.id('loc'), null, null,
+  jsonb_build_array(jsonb_build_object('pieza_id', prueba.pz('1734597810'), 'cantidad', 1, 'costo', 30, 'margen', 50))) ->> 'id')::bigint);
+update proveedores set moneda = 'USD' where id = prueba.id('loc');
+select prueba.ok((select moneda = 'USD' from backorders where proveedor_id = prueba.id('loc'))
+                 and (select e.moneda = 'USD' and c.costo_moneda = 30 and c.costo_unitario is null and l.precio_nuevo is null
+                        from entradas e join entradas_lineas l on l.entrada_id = e.id join entradas_costos c on c.linea_id = l.id where e.id = prueba.id('lococ')),
+                 'Proveedor cambiado a dólares: su backorder abierto y su borrador pasan a US$');
+
 -- ══ OTRA EMPRESA ══
 select prueba.como('bbbbbbbb-0000-0000-0000-000000000001');
 select prueba.falla(format('select ordenada_recibir(%s, 60)', prueba.id('oc2')), 'no existe', 'Otra empresa no recibe una orden ajena');
 select prueba.falla(format('select pieza_compras(%s)', prueba.pz('92102-D0000')), 'no existe', 'Otra empresa no ve las compras de la pieza');
+select prueba.falla(format('select ordenada_editar(%s, %L, null, null)', prueba.id('oc4'), 'X'), 'no existe', 'Otra empresa no corrige una orden ajena');
 select prueba.como(null);

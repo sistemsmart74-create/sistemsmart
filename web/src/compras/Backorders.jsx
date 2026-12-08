@@ -3,7 +3,7 @@ import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { Enlace, ir } from "../lib/ruta";
 import { anios, fecha, numeroDoc } from "../lib/formato";
-import { Aviso, Campo, Cargando, Insignia, MensajeError, Pildoras, Titulo, Vacio } from "../lib/ui";
+import { Aviso, Campo, Cargando, Insignia, MensajeError, Pildoras, Titulo, Vacio, ElegirArchivo } from "../lib/ui";
 import Icono from "../lib/Icono";
 import { celdasDeExcel } from "../inventario/exportarInventario";
 import { descargarExcelBackorder, leerPackingList } from "./excelCotizacion";
@@ -105,6 +105,10 @@ export function Backorder({ id }) {
   const pendientes = lineas.filter((l) => l.pendiente > 0);
   const vistas = ver === "pendiente" ? pendientes : ver === "despachado" ? lineas.filter((l) => l.despachada > 0) : lineas;
   const monto = pendientes.reduce((s, l) => s + l.pendiente * (Number(l.precio) || 0), 0);
+  /** Unidades que cuenta el total según la pestaña (pendiente, despachado o todo). */
+  const unidadesDe = (l) => (ver === "pendiente" ? l.pendiente : ver === "despachado" ? l.despachada : l.cantidad);
+  const totalVista = vistas.reduce((s, l) => s + unidadesDe(l) * (Number(l.precio) || 0), 0);
+  const mon = bo.moneda === "USD" ? "US$" : "RD$";
 
   return (
     <>
@@ -142,7 +146,8 @@ export function Backorder({ id }) {
                 <th className="rotulo px-3 py-2.5 text-right">Cantidad</th>
                 <th className="rotulo px-3 py-2.5 text-right">Despachada</th>
                 <th className="rotulo px-3 py-2.5 text-right">Pendiente</th>
-                {verCostos && <th className="rotulo px-3 py-2.5 text-right">Precio</th>}
+                {verCostos && <th className="rotulo px-3 py-2.5 text-right">Precio unit. {mon}</th>}
+                {verCostos && <th className="rotulo px-3 py-2.5 text-right">Total {mon}</th>}
                 {editar && <th className="px-3 py-2.5" />}
               </tr>
             </thead>
@@ -174,6 +179,7 @@ export function Backorder({ id }) {
                       ) : <span className="tabular-nums">{dinero(l.precio, bo.moneda)}</span>}
                     </td>
                   )}
+                  {verCostos && <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums">{l.precio == null ? "—" : dinero(unidadesDe(l) * Number(l.precio), bo.moneda)}</td>}
                   {editar && (
                     <td className="px-3 py-2 text-right">
                       {l.pendiente > 0 && <button className="btn-fantasma" title="Quitar lo pendiente" onClick={() => quitar(l)} disabled={!!ocupado}><Icono nombre="cerrar" /></button>}
@@ -182,6 +188,17 @@ export function Backorder({ id }) {
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <tr className="border-t border-borde bg-zinc-50 font-medium">
+                <td className="px-3 py-2.5" colSpan={3}>{vistas.length} pieza{vistas.length === 1 ? "" : "s"}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{vistas.reduce((s, l) => s + l.cantidad, 0)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{vistas.reduce((s, l) => s + l.despachada, 0)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{vistas.reduce((s, l) => s + l.pendiente, 0)}</td>
+                {verCostos && <td />}
+                {verCostos && <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{dinero(totalVista, bo.moneda)}</td>}
+                {editar && <td />}
+              </tr>
+            </tfoot>
           </table>
         )}
       </section>
@@ -253,7 +270,7 @@ function CargarPackingList({ bo, onOrdenada }) {
       </p>
       <MensajeError>{error}</MensajeError>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Campo etiqueta="Archivo (Excel)"><input type="file" accept=".xlsx" className="block w-full text-sm" onChange={(e) => { setArchivo(e.target.files?.[0] ?? null); setCruce(null); }} /></Campo>
+        <Campo etiqueta="Archivo (Excel)"><ElegirArchivo archivo={archivo} onElegir={(a) => { setArchivo(a); setCruce(null); }} /></Campo>
         <Campo etiqueta="Factura / packing list del proveedor"><input className="campo w-full" value={documento} onChange={(e) => setDocumento(e.target.value)} placeholder="INV-2026-118" /></Campo>
         <Campo etiqueta="Llegada estimada"><input type="date" className="campo w-full" value={llegada} onChange={(e) => setLlegada(e.target.value)} /></Campo>
       </div>
@@ -274,7 +291,7 @@ function CargarPackingList({ bo, onOrdenada }) {
             </div>
             <table className="w-full text-sm">
               <thead><tr className="border-b border-borde text-left">
-                {["Referencia", "Descripción", "Pendiente", "Viene", "Precio acordado", "Precio factura"].map((t) => <th key={t} className="rotulo px-3 py-2">{t}</th>)}
+                {["Referencia", "Descripción", "Pendiente", "Viene", "Precio acordado", "Precio factura", "Total"].map((t) => <th key={t} className="rotulo px-3 py-2">{t}</th>)}
               </tr></thead>
               <tbody>
                 {cruce.viene.map((v) => (
@@ -285,9 +302,16 @@ function CargarPackingList({ bo, onOrdenada }) {
                     <td className={`px-3 py-1.5 font-semibold tabular-nums ${v.cantidad > v.pendiente ? "text-error" : ""}`}>{v.cantidad}</td>
                     <td className="px-3 py-1.5 tabular-nums">{dinero(v.precio_acordado, bo.moneda)}</td>
                     <td className={`px-3 py-1.5 tabular-nums ${v.cambio_precio ? "font-semibold text-aviso" : ""}`}>{dinero(v.precio, bo.moneda)}{v.cambio_precio && " (cambió)"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 font-medium tabular-nums">{v.precio == null ? "—" : dinero(v.cantidad * Number(v.precio), bo.moneda)}</td>
                   </tr>
                 ))}
               </tbody>
+              <tfoot><tr className="border-t border-borde font-medium">
+                <td className="px-3 py-1.5" colSpan={3}>Total del documento</td>
+                <td className="px-3 py-1.5 tabular-nums">{unidades}</td>
+                <td colSpan={2} />
+                <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">{dinero(total, bo.moneda)}</td>
+              </tr></tfoot>
             </table>
           </div>
           {cruce.queda.length > 0 && (

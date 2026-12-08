@@ -107,12 +107,12 @@ function FormProveedor({ inicial, onCerrar, onGuardado }) {
           <Campo etiqueta="Dirección" className="sm:col-span-2"><input className="campo w-full" value={d.direccion ?? ""} onChange={cambia("direccion")} /></Campo>
           <Campo etiqueta="País"><input className="campo w-full" value={d.pais ?? ""} onChange={cambia("pais")} placeholder="República Dominicana, China, Taiwán…" /></Campo>
           <Campo etiqueta="Origen">
-            <select className="campo w-full" value={d.origen} onChange={cambia("origen")}>
+            <select className="campo w-full" value={d.origen} onChange={(e) => { const o = e.target.value; setD((x) => ({ ...x, origen: o, moneda: o === "importado" ? "USD" : "DOP" })); }}>
               <option value="nacional">Nacional</option>
               <option value="importado">Importado</option>
             </select>
           </Campo>
-          <Campo etiqueta="Moneda" ayuda="En la que cotiza y factura">
+          <Campo etiqueta="Moneda" ayuda="En la que cotiza y factura. Importado = dólares: cotizaciones, backorder y órdenes van en US$.">
             <select className="campo w-full" value={d.moneda} onChange={cambia("moneda")}>
               <option value="DOP">Pesos (DOP)</option>
               <option value="USD">Dólares (USD)</option>

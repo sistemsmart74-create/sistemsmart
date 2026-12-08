@@ -63,8 +63,11 @@ export default function Ordenes() {
                   <td className="px-4 py-2.5">{o.proveedor ?? "—"}</td>
                   <td className="px-4 py-2.5">{o.documento ?? "—"}</td>
                   <td className="px-4 py-2.5 tabular-nums">{o.lineas} <span className="text-suave">({o.unidades} unid.)</span></td>
-                  {verCostos && <td className="num px-4 py-2.5">{o.estado === "ordenada" && o.moneda === "USD" ? `US$ ${Number(o.total_moneda ?? 0).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : rd(o.total_costo)}</td>}
-                  <td className="num px-4 py-2.5">{o.estado === "ordenada" ? <span className="text-suave">al recibir</span> : rd(o.total_venta)}</td>
+                  {verCostos && <td className="num whitespace-nowrap px-4 py-2.5">{o.moneda === "USD" ? <>
+                    US$ {Number(o.total_moneda ?? 0).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {o.total_costo != null && o.estado === "costeada" && <div className="text-xs text-suave">{rd(o.total_costo)}{o.tasa && ` · tasa ${Number(o.tasa)}`}</div>}
+                  </> : rd(o.total_costo)}</td>}
+                  <td className="num px-4 py-2.5">{o.estado === "ordenada" || (o.estado === "borrador" && o.moneda === "USD") ? <span className="text-suave">al dar entrada</span> : rd(o.total_venta)}</td>
                   <td className="px-4 py-2.5"><span className={`whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium ${ESTADOS_ORDEN[o.estado]?.clase}`}>{ESTADOS_ORDEN[o.estado]?.texto}</span></td>
                 </tr>
               ))}

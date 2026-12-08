@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Icono from "./Icono";
 
 export function Titulo({ antetitulo, children, acciones }) {
@@ -155,4 +155,23 @@ export const ESTADOS_PAGO = {
 export function EstadoPago({ estado, dias }) {
   const e = ESTADOS_PAGO[estado];
   return <span className={`whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium ${e?.clase}`}>{e?.texto ?? estado}{estado === "vencida" && dias ? ` · ${dias} d` : ""}</span>;
+}
+
+/** Elegir un archivo: botón «Elegir archivo» o arrastrarlo al recuadro. Muestra el nombre del elegido. */
+export function ElegirArchivo({ archivo, onElegir, accept = ".xlsx", texto = "Elija el Excel o arrástrelo aquí", disabled = false }) {
+  const [encima, setEncima] = useState(false);
+  const soltar = (e) => {
+    e.preventDefault(); setEncima(false);
+    const a = e.dataTransfer.files?.[0];
+    if (a && !disabled) onElegir(a);
+  };
+  return (
+    <label onDragOver={(e) => { e.preventDefault(); setEncima(true); }} onDragLeave={() => setEncima(false)} onDrop={soltar}
+      className={`flex cursor-pointer flex-wrap items-center gap-3 rounded-md border border-dashed px-3 py-3 text-sm ${encima ? "border-zinc-900 bg-zinc-50" : "border-zinc-300"} ${disabled ? "pointer-events-none opacity-50" : ""}`}>
+      <span className="btn-secundario py-1.5"><Icono nombre="subir" />Elegir archivo</span>
+      <span className={`min-w-0 flex-1 truncate ${archivo ? "font-medium" : "text-suave"}`}>{archivo ? archivo.name : texto}</span>
+      <input type="file" accept={accept} className="sr-only" disabled={disabled}
+        onChange={(e) => { const a = e.target.files?.[0]; e.target.value = ""; if (a) onElegir(a); }} />
+    </label>
+  );
 }

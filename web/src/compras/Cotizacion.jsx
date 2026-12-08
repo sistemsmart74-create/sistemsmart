@@ -3,7 +3,7 @@ import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { Enlace, ir } from "../lib/ruta";
 import { anios, fecha, numeroDoc } from "../lib/formato";
-import { Cargando, Insignia, MensajeError, Titulo, Vacio, Aviso } from "../lib/ui";
+import { Cargando, Insignia, MensajeError, Titulo, Vacio, Aviso, ElegirArchivo } from "../lib/ui";
 import Icono from "../lib/Icono";
 import { celdasDeExcel } from "../inventario/exportarInventario";
 import { descargarExcelCotizacion, leerRespuestaCotizacion, textoWhatsappCotizacion } from "./excelCotizacion";
@@ -84,6 +84,7 @@ export function Cotizacion({ id }) {
   const [error, setError] = useState("");
   const [exito, setExito] = useState("");
   const [ocupado, setOcupado] = useState("");
+  const [corregirPrecios, setCorregirPrecios] = useState(false);
 
   async function cargar() {
     try {
@@ -119,6 +120,7 @@ export function Cotizacion({ id }) {
   }
 
   const cambiarLinea = (l, cantidad, notas) => accion(`l${l.linea_id}`, () => q(db.rpc("cotizar_cambiar", { p_linea: l.linea_id, p_cantidad: cantidad, p_notas: notas })));
+  const cambiarPrecio = (l, p, v) => accion(`p${l.linea_id}-${p.id}`, () => q(db.rpc("cotizacion_respuesta_cambiar", { p_linea: l.linea_id, p_proveedor: p.id, p_precio: v })));
   const quitar = (l) => accion(`q${l.linea_id}`, () => q(db.rpc("cotizar_quitar", { p_linea: l.linea_id })), `${l.referencia} quitada de la lista`);
   const cerrar = () => {
     if (!confirm("¿Cerrar esta cotización? Ya no se podrá cambiar; lo próximo que se agregue empieza otra lista.")) return;
@@ -162,6 +164,11 @@ export function Cotizacion({ id }) {
     <>
       <Titulo antetitulo={abierta ? "Compras · lista a cotizar" : "Compras · cotización"} acciones={<>
         {abierta && editar && <button className="btn-secundario" onClick={() => ir("/inventario")}><Icono nombre="mas" />Agregar piezas</button>}
+        {abierta && editar && verCostos && respondieron.length > 0 && (
+          <button className={corregirPrecios ? "btn-primario" : "btn-secundario"} onClick={() => setCorregirPrecios(!corregirPrecios)}>
+            <Icono nombre={corregirPrecios ? "ok" : "lapiz"} />{corregirPrecios ? "Listo" : "Corregir precios"}
+          </button>
+        )}
         {abierta && editar && lineas.length > 0 && <button className="btn-secundario" onClick={cerrar} disabled={!!ocupado}><Icono nombre="candado" />Cerrar cotización</button>}
       </>}>
         Cotización {numeroDoc("C", cot.numero)} {abierta ? <Insignia tono="aviso">Abierta</Insignia> : <Insignia>Cerrada</Insignia>}
@@ -189,7 +196,7 @@ export function Cotizacion({ id }) {
                 {verCostos && <th className="rotulo px-3 py-2.5 text-right">Último costo</th>}
                 <th className="rotulo px-3 py-2.5 text-right">Cantidad</th>
                 <th className="rotulo px-3 py-2.5">Notas</th>
-                {respondieron.map((p) => <th key={p.id} className="rotulo px-3 py-2.5 text-right">{p.nombre}</th>)}
+                {respondieron.map((p) => <th key={p.id} className="rotulo px-3 py-2.5 text-right">{p.nombre}<div className="font-normal normal-case">unit. {p.moneda === "USD" ? "US$" : "RD$"}</div></th>)}
                 {abierta && editar && <th className="px-3 py-2.5" />}
               </tr>
             </thead>
@@ -231,7 +238,11 @@ export function Cotizacion({ id }) {
                       const r = precioDe(l, p);
                       return (
                         <td key={p.id} className={`num px-3 py-2 ${mejor === p.id ? "bg-green-50 font-semibold text-ok" : ""}`}>
-                          {r ? dinero(r.precio, r.moneda) : <span className="text-suave">—</span>}
+                          {corregirPrecios && !l.enviada ? (
+                            <input type="number" min="0" step="0.01" className="campo w-24 text-right" defaultValue={r?.precio ?? ""} key={`${l.linea_id}-${p.id}-${r?.precio}`} placeholder="—"
+                              onBlur={(e) => { const v = e.target.value === "" ? null : Number(e.target.value); if (v !== (r ? Number(r.precio) : null)) cambiarPrecio(l, p, v); }} />
+                          ) : r ? dinero(r.precio, r.moneda) : <span className="text-suave">—</span>}
+                          {r && !corregirPrecios && <div className="text-[10px] font-normal text-suave">total {dinero(l.cantidad * Number(r.precio), r.moneda)}</div>}
                           {r?.disponible != null && <div className="text-[10px] font-normal text-suave">disp. {r.disponible}</div>}
                           {r?.notas && <div className="text-[10px] font-normal text-suave">{r.notas}</div>}
                         </td>
@@ -246,6 +257,25 @@ export function Cotizacion({ id }) {
                 );
               })}
             </tbody>
+            {respondieron.length > 0 && (
+              <tfoot>
+                <tr className="border-t border-borde bg-zinc-50 font-medium">
+                  <td className="px-3 py-2.5" colSpan={verCostos ? 5 : 4}>Total por proveedor <span className="font-normal text-suave">(cantidad × precio de lo que cotizó)</span></td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{lineas.reduce((s, l) => s + l.cantidad, 0)}</td>
+                  <td />
+                  {respondieron.map((p) => {
+                    const rs = lineas.map((l) => [l, precioDe(l, p)]).filter(([, r]) => r);
+                    return (
+                      <td key={p.id} className="num whitespace-nowrap px-3 py-2.5">
+                        {dinero(rs.reduce((s, [l, r]) => s + l.cantidad * Number(r.precio), 0), p.moneda)}
+                        <div className="text-[10px] font-normal text-suave">{rs.length} de {lineas.length} piezas</div>
+                      </td>
+                    );
+                  })}
+                  {abierta && editar && <td />}
+                </tr>
+              </tfoot>
+            )}
           </table>
         </section>
       )}
@@ -408,7 +438,7 @@ function CargarRespuesta({ cot, proveedores, respondieron, onCargado }) {
         <option value="">¿De qué proveedor es?</option>
         {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
       </select>
-      <input type="file" accept=".xlsx" className="block w-full text-sm" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} key={resultado ? "r" : "v"} />
+      <ElegirArchivo archivo={archivo} onElegir={setArchivo} />
       {yaRespondio && <div className="text-xs text-aviso">Ya hay precios de {prov.nombre}: se reemplazan con este archivo.</div>}
       <div className="flex justify-end">
         <button className="btn-primario" onClick={cargar} disabled={!prov || !archivo || ocupado}><Icono nombre="subir" />{ocupado ? "Leyendo…" : "Cargar respuesta"}</button>

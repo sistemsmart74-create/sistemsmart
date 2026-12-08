@@ -46,7 +46,8 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
   const calc = (l) => {
     const costo = t > 0 && l.costo_moneda != null ? r2(Number(l.costo_moneda) * t) : null;
     if (l.precio !== "" && Number(l.precio) > 0) return { costo, precio: Number(l.precio), margen: margenDe(costo, Number(l.precio)) };
-    const m = l.margen !== "" ? Number(l.margen) : l.margen_anterior != null ? Number(l.margen_anterior) : null;
+    const base = l.margen_linea ?? l.margen_anterior;       // el de la línea (borrador) o el último de la pieza
+    const m = l.margen !== "" ? Number(l.margen) : base != null ? Number(base) : null;
     return { costo, margen: m, precio: m == null ? null : precioDe(costo, m) };
   };
   const poner = (i, k, v) => setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
@@ -82,7 +83,7 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
     <section className="tarjeta mb-4 overflow-hidden">
       <div className="flex flex-wrap items-end gap-4 border-b border-borde p-4">
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-semibold">Recibir la orden</h2>
+          <h2 className="text-lg font-semibold">{orden.estado === "borrador" ? "Dar entrada al inventario" : "Recibir la orden"}</h2>
           <p className="text-sm text-suave">
             Escriba lo que llegó. Cada pieza mantiene su último margen{admin ? "; puede cambiar margen o precio" : " (el margen y el precio los cambia el administrador)"}.
             Lo que no llegó vuelve al backorder.
@@ -103,8 +104,9 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
               <th className="rotulo px-4 py-2.5">Artículo</th>
               <th className="rotulo px-3 py-2.5 text-right">Ordenada</th>
               <th className="rotulo px-3 py-2.5 text-right">Llegó</th>
-              {enDolares && <th className="rotulo px-3 py-2.5 text-right">Proveedor</th>}
-              <th className="rotulo px-3 py-2.5 text-right">Costo RD$</th>
+              {enDolares && <th className="rotulo px-3 py-2.5 text-right">Unit. US$</th>}
+              {enDolares && <th className="rotulo px-3 py-2.5 text-right">Total US$</th>}
+              <th className="rotulo px-3 py-2.5 text-right">Costo unit. RD$</th>
               <th className="rotulo px-3 py-2.5 text-right">Margen %</th>
               <th className="rotulo px-3 py-2.5 text-right">Precio de venta</th>
             </tr>
@@ -121,6 +123,7 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
                     {n < l.cantidad && n >= 0 && <div className="mt-0.5 whitespace-nowrap text-xs text-aviso">{l.cantidad - n} al backorder</div>}
                   </td>
                   {enDolares && <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-suave">{usd(l.costo_moneda)}</td>}
+                  {enDolares && <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{l.costo_moneda == null ? "—" : usd((n || 0) * Number(l.costo_moneda))}</td>}
                   <td className="whitespace-nowrap px-3 py-2 text-right">
                     <span className="tabular-nums">{rd(c.costo)}</span>
                     {l.costo_anterior != null && c.costo != null && Number(l.costo_anterior) !== c.costo && <div className="text-xs text-suave">antes {rd(l.costo_anterior)}</div>}
@@ -129,12 +132,12 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
                     {admin ? (
                       <input type="number" min="0" step="0.01" className={`campo w-24 text-right tabular-nums ${alto || bajo ? "border-amber-400" : ""}`}
                         value={l.precio !== "" ? (c.margen ?? "") : l.margen} disabled={l.precio !== ""}
-                        placeholder={l.margen_anterior != null ? String(Number(l.margen_anterior)) : "Margen"}
+                        placeholder={(l.margen_linea ?? l.margen_anterior) != null ? String(Number(l.margen_linea ?? l.margen_anterior)) : "Margen"}
                         onChange={(e) => poner(i, "margen", e.target.value)} />
                     ) : <span className="tabular-nums">{pct(c.margen)}</span>}
                     {alto && <div className="mt-0.5 whitespace-nowrap text-xs text-aviso">Muy alto (más de {MARGEN_ALTO} %)</div>}
                     {bajo && <div className="mt-0.5 whitespace-nowrap text-xs text-aviso">Muy bajo (menos de {MARGEN_BAJO} %)</div>}
-                    {l.margen_anterior == null && l.margen === "" && l.precio === "" && <div className="mt-0.5 whitespace-nowrap text-xs text-error">Sin margen anterior</div>}
+                    {(l.margen_linea ?? l.margen_anterior) == null && l.margen === "" && l.precio === "" && <div className="mt-0.5 whitespace-nowrap text-xs text-error">Sin margen anterior</div>}
                   </td>
                   <td className="px-3 py-2 text-right">
                     {admin ? (
@@ -153,6 +156,7 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
               <td />
               <td className="px-3 py-2.5 text-right tabular-nums">{tot.u}</td>
               {enDolares && <td />}
+              {enDolares && <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{usd(llegan.reduce((s, f) => s + f.n * (Number(f.l.costo_moneda) || 0), 0))}</td>}
               <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{rd(tot.costo)}</td>
               <td className="px-3 py-2.5 text-right tabular-nums text-suave" title="Margen de lo que llegó">{tot.costo > 0 && tot.venta > 0 ? pct(margenDe(tot.costo, tot.venta)) : "—"}</td>
               <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{rd(tot.venta)}</td>
