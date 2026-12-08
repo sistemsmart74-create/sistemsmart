@@ -33,7 +33,7 @@ export function Facturar() {
 
   return (
     <>
-      <Titulo antetitulo="Finanzas">Facturar conduce</Titulo>
+      <Titulo antetitulo="Ventas · Facturación">Facturar conduce</Titulo>
       <section className="tarjeta mb-4 p-4">
         <div className="relative">
           <Icono nombre="buscar" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
@@ -102,7 +102,7 @@ export function Facturas() {
 
   return (
     <>
-      <Titulo antetitulo="Finanzas">Consultar facturas</Titulo>
+      <Titulo antetitulo="Ventas · Facturación">Consultar facturas</Titulo>
       <Pildoras valor={estado} onCambiar={setEstado} opciones={[["", "Todas"], ["porcobrar", "Por cobrar"], ["vencida", "Vencidas"], ["pendiente", "Pendientes al día"], ["pagada", "Pagadas"], ["anulada", "Anuladas"]]} />
       <section className="tarjeta mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_10rem_10rem_10rem]">
         <Campo etiqueta="Buscar"><input className="campo" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Factura, conduce o cliente" /></Campo>

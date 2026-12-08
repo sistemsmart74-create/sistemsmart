@@ -5,9 +5,14 @@ import { Enlace, ir, useRuta } from "../lib/ruta";
 import { METODOS, dia, fecha, hoyRD, numeroDoc, rd } from "../lib/formato";
 import { Aviso, Campo, Cargando, MensajeError, Metrica, Titulo, Vacio, Ventana } from "../lib/ui";
 import Icono from "../lib/Icono";
+import { TIPOS_606 } from "./Fiscal";
 
 export const CATEGORIAS_GASTO = ["Alquiler", "Nómina", "Electricidad", "Agua", "Teléfono e internet", "Combustible", "Transporte y envíos",
-  "Mantenimiento y reparaciones", "Impuestos", "Publicidad", "Materiales de oficina", "Limpieza", "Compras de mercancía", "Comisiones bancarias", "Otros"];
+  "Mantenimiento y reparaciones", "Impuestos", "Publicidad", "Materiales de oficina", "Limpieza", "Compras de mercancía", "Comisiones bancarias",
+  "Pago de impuestos aduanales", "Pago de flete de importación", "Pago de gastos de importación", "Otros"];
+
+/** Tipo del 606 que se propone según la categoría (la base propone lo mismo si no se elige). */
+const tipoDe = (c) => ({ "Nómina": "01", Alquiler: "03", "Comisiones bancarias": "07", "Compras de mercancía": "09", Impuestos: "06" }[c] ?? "02");
 
 const primeroDelMes = () => `${hoyRD().slice(0, 8)}01`;
 
@@ -81,7 +86,7 @@ export function Gastos() {
                       <td className={`px-4 py-2.5 font-mono ${g.anulado ? "line-through" : ""}`}>{numeroDoc("G", g.numero)}</td>
                       <td className="whitespace-nowrap px-4 py-2.5">{dia(g.fecha)}</td>
                       <td className="px-4 py-2.5">{g.categoria}</td>
-                      <td className="px-4 py-2.5">{g.descripcion}{g.documento && <div className="text-xs text-suave">Comprobante {g.documento}</div>}{g.anulado && <div className="text-xs text-error">Anulado: {g.motivo_anulacion}</div>}</td>
+                      <td className="px-4 py-2.5">{g.descripcion}{(g.ncf || g.documento) && <div className="text-xs text-suave">{g.ncf ? <>NCF <span className="font-mono">{g.ncf}</span></> : <>Comprobante {g.documento}</>}{Number(g.itbis) > 0 && ` · ITBIS ${rd(g.itbis)}`}</div>}{g.anulado && <div className="text-xs text-error">Anulado: {g.motivo_anulacion}</div>}</td>
                       <td className="px-4 py-2.5">{g.beneficiario ?? "—"}</td>
                       <td className="px-4 py-2.5">{METODOS[g.metodo]}</td>
                       <td className="px-4 py-2.5">{g.cuenta_nombre}</td>
@@ -103,7 +108,7 @@ export function Gastos() {
 export function NuevoGasto() {
   const { puede } = useSesion();
   const [cuentas, setCuentas] = useState([]);
-  const [f, setF] = useState({ fecha: hoyRD(), categoria: "", descripcion: "", monto: "", metodo: "efectivo", cuenta: "", beneficiario: "", documento: "" });
+  const [f, setF] = useState({ fecha: hoyRD(), categoria: "", descripcion: "", monto: "", metodo: "efectivo", cuenta: "", beneficiario: "", documento: "", rnc: "", ncf: "", tipo: "", itbis: "" });
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
   const poner = (k) => (e) => setF((v) => ({ ...v, [k]: e.target.value }));
@@ -130,11 +135,13 @@ export function NuevoGasto() {
     if (!f.descripcion.trim()) return setError("Escriba en qué se gastó.");
     if (!(Number(f.monto) > 0)) return setError("Escriba el monto.");
     if (f.fecha > hoyRD()) return setError("La fecha no puede ser futura.");
+    if (f.itbis && !(Number(f.itbis) >= 0 && Number(f.itbis) <= Number(f.monto))) return setError("El ITBIS no puede pasar del monto.");
     setGuardando(true);
     try {
       await q(db.rpc("gasto_registrar", {
         p_categoria: f.categoria, p_descripcion: f.descripcion.trim(), p_monto: Number(f.monto), p_cuenta: f.cuenta ? Number(f.cuenta) : null,
         p_metodo: f.metodo, p_fecha: f.fecha, p_beneficiario: f.beneficiario || null, p_documento: f.documento || null,
+        p_rnc: f.rnc || null, p_ncf: f.ncf || null, p_tipo_gasto: f.tipo || tipoDe(f.categoria), p_itbis: f.itbis ? Number(f.itbis) : 0,
       }));
       ir("/finanzas/gastos?nuevo=1", { reemplazar: true });
     } catch (err) { setError(err.message); }
@@ -161,7 +168,19 @@ export function NuevoGasto() {
             {cuentas.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
           </select>
         </Campo>
-        <Campo etiqueta="Comprobante (opcional)" ayuda="Número de factura o recibo del gasto."><input className="campo" value={f.documento} onChange={poner("documento")} /></Campo>
+        <Campo etiqueta="Recibo o factura (opcional)" ayuda="Número interno del documento del gasto."><input className="campo" value={f.documento} onChange={poner("documento")} /></Campo>
+        <fieldset className="grid gap-4 rounded-md border border-borde p-4 sm:col-span-2 sm:grid-cols-2">
+          <legend className="px-1 text-sm font-semibold">Comprobante fiscal del suplidor (Formato 606)</legend>
+          <p className="-mt-1 text-xs text-suave sm:col-span-2">Si el suplidor dio factura con NCF, llénelo para que el gasto vaya al 606. Sin NCF el gasto queda fuera del 606.</p>
+          <Campo etiqueta="RNC / cédula del suplidor"><input className="campo font-mono" value={f.rnc} onChange={poner("rnc")} placeholder="9 u 11 dígitos" /></Campo>
+          <Campo etiqueta="NCF"><input className="campo font-mono uppercase" value={f.ncf} onChange={poner("ncf")} placeholder="B0100000001" /></Campo>
+          <Campo etiqueta="ITBIS incluido en el monto (RD$)"><input className="campo tabular-nums" inputMode="decimal" value={f.itbis} onChange={poner("itbis")} placeholder="0.00" /></Campo>
+          <Campo etiqueta="Tipo de gasto (DGII)">
+            <select className="campo" value={f.tipo || tipoDe(f.categoria)} onChange={poner("tipo")}>
+              {Object.entries(TIPOS_606).map(([k, t]) => <option key={k} value={k}>{k} · {t}</option>)}
+            </select>
+          </Campo>
+        </fieldset>
         <div className="sm:col-span-2"><MensajeError>{error}</MensajeError></div>
         <div className="flex justify-end gap-2 sm:col-span-2">
           <button type="button" className="btn-secundario" onClick={() => ir("/finanzas/gastos")}>Cancelar</button>

@@ -17,10 +17,12 @@ import Proveedores from "./compras/Proveedores";
 import { Backorder, Backorders } from "./compras/Backorders";
 import Clientes from "./clientes/Clientes";
 import Cliente from "./clientes/Cliente";
+import CotejoClientes from "./clientes/CotejoClientes";
 import { Devolucion, Devoluciones, NuevaDevolucion } from "./ventas/Devoluciones";
 import { NotaCredito, NotasCredito, NuevaNotaCredito, ReporteNotasCredito } from "./ventas/NotasCredito";
 import { NuevaProforma, Proforma, Proformas } from "./ventas/Proformas";
-import { Comprobantes, ReporteDgii, Secuencias } from "./finanzas/Fiscal";
+import { Comprobantes, Reporte606, ReporteDgii, Secuencias } from "./finanzas/Fiscal";
+import { CierresCaja, CuadreCaja } from "./finanzas/CierreCaja";
 import { EcfEnvios, EcfPreparacion, EcfRecibidos } from "./finanzas/Ecf";
 import Conduces from "./conduces/Conduces";
 import NuevoConduce from "./conduces/NuevoConduce";
@@ -61,6 +63,7 @@ const RUTAS = [
   [/^\/compras\/proveedores$/, (m, puede) => (puede("entradas", "costos") ? <Proveedores /> : <SinPermiso />)],
   [/^\/compras\/(\d+|nueva)$/, (m, puede) => (puede("entradas", "costos") ? <Orden key={m[1]} id={m[1] === "nueva" ? null : Number(m[1])} /> : <SinPermiso />)],
   [/^\/clientes$/, () => <Clientes />],
+  [/^\/clientes\/cotejo$/, () => <CotejoClientes />],
   [/^\/clientes\/(\d+)$/, (m) => <Cliente key={m[1]} id={Number(m[1])} />],
   [/^\/conduces$/, () => <Conduces />],
   [/^\/conduces\/nuevo$/, () => <NuevoConduce />],
@@ -81,6 +84,8 @@ const RUTAS = [
   [/^\/finanzas$/, () => <Resumen />],
   [/^\/finanzas\/facturar$/, () => <Facturar />],
   [/^\/finanzas\/facturas$/, () => <Facturas />],
+  [/^\/finanzas\/caja-diaria$/, () => <CuadreCaja />],
+  [/^\/finanzas\/cierres-caja$/, () => <CierresCaja />],
   [/^\/finanzas\/cobrar$/, () => <CuentasCobrar />],
   [/^\/finanzas\/clientes\/(\d+)$/, (m) => <EstadoCuenta key={m[1]} id={Number(m[1])} />],
   [/^\/finanzas\/cobros$/, () => <Cobros />],
@@ -111,6 +116,7 @@ const RUTAS = [
   [/^\/finanzas\/fiscal\/ecf$/, (m, puede) => (puede("fiscal", "finanzas") ? <EcfPreparacion /> : <SinPermiso />)],
   [/^\/finanzas\/fiscal\/ecf\/envios$/, (m, puede) => (puede("fiscal", "finanzas", "facturar") ? <EcfEnvios /> : <SinPermiso />)],
   [/^\/finanzas\/fiscal\/ecf\/recibidos$/, (m, puede) => (puede("fiscal", "finanzas") ? <EcfRecibidos /> : <SinPermiso />)],
+  [/^\/finanzas\/fiscal\/606$/, (m, puede) => (puede("fiscal", "finanzas") ? <Reporte606 /> : <SinPermiso />)],
   [/^\/finanzas\/fiscal\/(607|608)$/, (m, puede) => (puede("fiscal", "finanzas") ? <ReporteDgii key={m[1]} formato={m[1]} /> : <SinPermiso />)],
   [/^\/configuracion(\/conduce|\/etiqueta|\/usuarios)?$/, () => <Configuracion />],
 ];

@@ -6,7 +6,7 @@ import { anios, fecha, nombreCalidad, numeroDoc, pct, rd } from "../lib/formato"
 import { Aviso, Campo, Cargando, MensajeError, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
 import { ESTADOS_ORDEN } from "./Ordenes";
-import RecibirOrdenada from "./Recibir";
+import RecibirOrdenada, { LiquidacionVer } from "./Recibir";
 import { PanelFiltros, filtrosRpc, filtrosVacios, hayFiltros } from "../inventario/filtros";
 import { leerLineasOrden } from "../inventario/excelInventario";
 import { celdasDeExcel, descargarPlantillaOrden } from "../inventario/exportarInventario";
@@ -238,6 +238,7 @@ export default function Orden({ id }) {
         <RecibirOrdenada orden={orden} onCancelar={() => setRecibir(false)}
           onListo={async (r) => { setRecibir(false); setRecibida(r); await cargar(); }} />
       )}
+      {recibidaYa && verCostos && id && <LiquidacionVer orden={orden} />}
       <section className="tarjeta mb-4 grid gap-4 p-4 sm:grid-cols-3">
         <Campo etiqueta="Proveedor">
           <div className="flex gap-2">

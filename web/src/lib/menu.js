@@ -29,17 +29,28 @@ export function modulos({ puede, perfil, articulo, opciones = {} }) {
       ],
     },
     {
-      clave: "ventas", texto: "Ventas", prefijos: ["/conduces", "/clientes", "/ventas"],
+      clave: "ventas", texto: "Ventas",
+      // La facturación vive en Ventas aunque sus direcciones sigan en /finanzas (no se rompen enlaces guardados).
+      prefijos: ["/conduces", "/clientes", "/ventas", "/facturas", "/finanzas/facturar", "/finanzas/facturas", "/finanzas/caja-diaria", "/finanzas/cierres-caja"],
       opciones: [
         { texto: "Conduces", icono: "lista", hijos: [
           puede("conduces") && { a: "/conduces/nuevo", texto: "Nuevo conduce", desc: "Retiene las cantidades al crearlo" },
           { a: "/conduces", texto: "Consultar conduces", desc: "Por buscar, por facturar, facturados" },
         ] },
+        { texto: "Facturación", icono: "recibo", hijos: [
+          puede("facturar") && { a: "/finanzas/facturar", texto: "Facturar conduce", desc: "Busque el conduce y facture" },
+          { a: "/finanzas/facturas", texto: "Consultar facturas" },
+          puede("facturar", "cobros", "finanzas") && { a: "/finanzas/caja-diaria", texto: "Cuadre y cierre de caja", desc: "Contado, crédito y cada forma de pago del día" },
+          puede("facturar", "cobros", "finanzas") && { a: "/finanzas/cierres-caja", texto: "Cierres de caja" },
+        ] },
         opciones.proforma && { texto: "Proformas", icono: "nota", hijos: [
           puede("conduces") && { a: "/ventas/proformas/nueva", texto: "Nueva proforma", desc: "Cotización; no retiene" },
           { a: "/ventas/proformas", texto: "Consultar proformas", desc: "Abiertas, convertidas en conduce" },
         ] },
-        { a: "/clientes", texto: "Clientes", icono: "usuario", desc: "Cartera, incidencias, crédito y cierre" },
+        { texto: "Clientes", icono: "usuario", hijos: [
+          { a: "/clientes", texto: "Cartera de clientes", desc: "Incidencias, crédito y cierre" },
+          { a: "/clientes/cotejo", texto: "Exportar y cotejar", desc: "Excel de la cartera; comparar con otro archivo o la DGII" },
+        ] },
         { texto: "Devoluciones", icono: "devolucion", hijos: [
           puede("devoluciones") && { a: "/ventas/devoluciones/nueva", texto: "Registrar devolución", desc: "Desde el número de factura" },
           { a: "/ventas/devoluciones", texto: "Consultar devoluciones" },
@@ -67,13 +78,9 @@ export function modulos({ puede, perfil, articulo, opciones = {} }) {
       ],
     },
     {
-      clave: "finanzas", texto: "Finanzas", prefijos: ["/finanzas", "/facturas"],
+      clave: "finanzas", texto: "Finanzas", prefijos: ["/finanzas"],
       opciones: [
         puede("finanzas") && { a: "/finanzas", texto: "Resumen", icono: "grafico", desc: "Métricas y avisos del mes" },
-        { texto: "Facturación", icono: "recibo", hijos: [
-          puede("facturar") && { a: "/finanzas/facturar", texto: "Facturar conduce", desc: "Busque el conduce y facture" },
-          { a: "/finanzas/facturas", texto: "Consultar facturas" },
-        ] },
         puede("cobros", "finanzas") && { texto: "Cuentas por cobrar", icono: "dinero", hijos: [
           { a: "/finanzas/cobrar", texto: "Cuentas por cobrar", desc: "Quién debe y facturas vencidas" },
           puede("cobros") && { a: "/finanzas/cobros/nuevo", texto: "Registrar cobro", desc: "Abono, pago o adelanto" },
@@ -93,6 +100,7 @@ export function modulos({ puede, perfil, articulo, opciones = {} }) {
         opciones.comprobantes && opciones.comprobantes !== "ninguno" && puede("fiscal", "finanzas") && { texto: "Comprobantes fiscales", icono: "escudo", hijos: [
           { a: "/finanzas/fiscal/secuencias", texto: "Secuencias (NCF)", desc: "Autorizadas por la DGII; cuántos quedan" },
           { a: "/finanzas/fiscal/comprobantes", texto: "Comprobantes emitidos" },
+          { a: "/finanzas/fiscal/606", texto: "Formato 606 · Compras y gastos", desc: "Archivo TXT para la DGII" },
           { a: "/finanzas/fiscal/607", texto: "Formato 607 · Ventas", desc: "Archivo TXT para la DGII" },
           { a: "/finanzas/fiscal/608", texto: "Formato 608 · Anulados" },
           opciones.comprobantes === "electronico" && { a: "/finanzas/fiscal/ecf", texto: "Facturación electrónica", desc: "Certificado, ambiente y lo que falta" },

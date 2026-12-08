@@ -25,7 +25,7 @@ const orden = (a, b) => {
 };
 const ORIGENES = {
   manual: "Manual", apertura: "Apertura", factura: "Factura", cobro: "Cobro", nota_credito: "Nota de crédito",
-  devolucion: "Devolución", gasto: "Gasto", transferencia: "Transferencia", compra: "Compra", ajuste: "Ajuste",
+  devolucion: "Devolución", gasto: "Gasto", gasto_itbis: "Corrección ITBIS", transferencia: "Transferencia", compra: "Compra", ajuste: "Ajuste",
 };
 const TIPOS = { activo: "Activos", pasivo: "Pasivos", patrimonio: "Patrimonio", ingreso: "Ingresos", costo: "Costos", gasto: "Gastos" };
 

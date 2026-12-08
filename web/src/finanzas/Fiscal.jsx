@@ -242,6 +242,13 @@ export function ReporteDgii({ formato }) {
           {!rnc && <b className="text-error"> Falta el RNC de la empresa (Configuración → Datos de la empresa).</b>}
         </p>
       </div>
+      {opciones.comprobantes === "electronico" && (
+        <Aviso titulo="Facturación electrónica (Ley 32-23)">
+          Con e-CF la DGII recibe cada comprobante al emitirlo, y en sus guías indica que quien factura 100 % electrónico no envía el 607 ni el 608.
+          Confírmelo con el contador o la DGII antes de dejar de presentarlo. Un e-CF no se anula: se corrige con una nota de crédito (E34),
+          y las secuencias sin usar se anulan desde «Facturación electrónica».
+        </Aviso>
+      )}
       <MensajeError>{error}</MensajeError>
       {!r ? (!error && <Cargando />) : formato === "607" ? (
         <>
@@ -299,5 +306,163 @@ export function ReporteDgii({ formato }) {
         )
       )}
     </>
+  );
+}
+
+// ── Formato 606 · compras de bienes y servicios ──
+export const TIPOS_606 = {
+  "01": "Gastos de personal", "02": "Gastos por trabajos, suministros y servicios", "03": "Arrendamientos",
+  "04": "Gastos de activos fijos", "05": "Gastos de representación", "06": "Otras deducciones admitidas",
+  "07": "Gastos financieros", "08": "Gastos extraordinarios", "09": "Compras y gastos del costo de venta",
+  "10": "Adquisiciones de activos", "11": "Gastos de seguros",
+};
+const FORMAS_606 = { "01": "Efectivo", "02": "Cheque / transferencia", "03": "Tarjeta", "04": "A crédito", "05": "Permuta", "06": "Nota de crédito", "07": "Mixto" };
+const fechaTxt = (s) => (s ? s.replace(/(\d{4})(\d{2})(\d{2})/, "$3/$2/$1") : "—");
+const isoDeTxt = (s) => (s ? s.replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3") : "");
+
+/** Formato 606: gastos y compras del período; lo que no tiene NCF o RNC sale aparte. El administrador corrige. */
+export function Reporte606() {
+  const { opciones, empresa, perfil } = useSesion();
+  const admin = !!perfil?.es_admin;
+  const [mes, setMes] = useState(() => { const d = new Date(`${hoyRD()}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); });
+  const [r, setR] = useState(null);
+  const [error, setError] = useState("");
+  const [editar, setEditar] = useState(null);
+  const [recarga, setRecarga] = useState(0);
+  const periodo = mes.replace("-", "");
+  useEffect(() => {
+    setR(null); setError("");
+    q(db.rpc("dgii_606", { p_periodo: periodo })).then(setR).catch((e) => setError(e.message));
+  }, [periodo, recarga]);
+  if (opciones.comprobantes === "ninguno") return <SinComprobantes />;
+  const filas = r?.filas ?? [];
+  const pendientes = r?.pendientes ?? [];
+  const rnc = r?.rnc || String(empresa.rnc ?? "").replace(/\D/g, "");
+
+  function txt() {
+    const lineas = filas.map((x) => [x.rnc ?? "", x.tipo_id ?? "", x.tipo, x.ncf, x.ncf_modificado ?? "", x.fecha, x.fecha_pago ?? "",
+      monto(x.servicios), monto(x.bienes), monto(x.total), monto(x.itbis), monto(x.itbis_retenido), monto(x.itbis_proporcionalidad),
+      monto(x.itbis_costo), monto(x.itbis_adelantar), monto(x.itbis_percibido), x.tipo_retencion ?? "", monto(x.retencion_renta),
+      monto(x.isr_percibido), monto(x.selectivo), monto(x.otros_impuestos), monto(x.propina), x.forma_pago].join("|"));
+    descargarTexto(`DGII_F_606_${rnc}_${periodo}.TXT`, [`606|${rnc}|${periodo}|${filas.length}`, ...lineas].join("\r\n"));
+  }
+
+  const Tabla = ({ lista, conFalta }) => (
+    <section className="tarjeta overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead><tr className="border-b border-borde bg-zinc-50 text-left">
+          {["Documento", "Suplidor", "RNC / cédula", "NCF", "Fecha", "Tipo"].map((x) => <th key={x} className="rotulo whitespace-nowrap px-3 py-2.5">{x}</th>)}
+          {["Servicios", "Bienes", "ITBIS"].map((x) => <th key={x} className="rotulo whitespace-nowrap px-3 py-2.5 text-right">{x}</th>)}
+          <th className="rotulo whitespace-nowrap px-3 py-2.5">Pago</th>
+          {conFalta && <th className="rotulo px-3 py-2.5">Falta</th>}
+          {admin && <th />}
+        </tr></thead>
+        <tbody>
+          {lista.map((x) => (
+            <tr key={`${x.origen}${x.id}`} className="border-b border-borde last:border-0">
+              <td className="px-3 py-2">
+                <span className="font-mono">{numeroDoc(x.origen === "gasto" ? "G" : "OC", x.numero)}</span>
+                <div className="max-w-56 truncate text-xs text-suave" title={x.detalle}>{x.detalle}</div>
+              </td>
+              <td className="px-3 py-2">{x.nombre ?? "—"}</td>
+              <td className="px-3 py-2 font-mono text-xs">{x.rnc ?? "—"}</td>
+              <td className="px-3 py-2 font-mono font-medium">{x.ncf ?? "—"}</td>
+              <td className="whitespace-nowrap px-3 py-2 tabular-nums">{fechaTxt(x.fecha)}</td>
+              <td className="px-3 py-2" title={TIPOS_606[x.tipo]}>{x.tipo}</td>
+              {["servicios", "bienes", "itbis"].map((k) => <td key={k} className={`num px-3 py-2 ${Number(x[k]) === 0 ? "text-zinc-300" : ""}`}>{monto(x[k])}</td>)}
+              <td className="whitespace-nowrap px-3 py-2 text-xs">{x.forma_pago} · {FORMAS_606[x.forma_pago]}</td>
+              {conFalta && <td className="px-3 py-2 text-xs font-medium text-aviso">{x.falta}</td>}
+              {admin && <td className="px-2 py-2 text-right"><button className="btn-fantasma py-1" onClick={() => setEditar(x)}><Icono nombre="lapiz" />Editar</button></td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+
+  return (
+    <>
+      <Titulo antetitulo="Finanzas · Comprobantes fiscales"
+        acciones={filas.length > 0 && <button className="btn-primario" onClick={txt}><Icono nombre="descargar" />Descargar TXT</button>}>
+        Formato 606 · Compras y gastos
+      </Titulo>
+      <div className="mb-4 flex flex-wrap items-end gap-4">
+        <Campo etiqueta="Período"><input type="month" className="campo" value={mes} onChange={(e) => e.target.value && setMes(e.target.value)} /></Campo>
+        <p className="max-w-2xl pb-2 text-xs text-suave">
+          Gastos registrados y órdenes de compra recibidas, por fecha del comprobante del suplidor. Se presenta a más tardar el día 15 del mes siguiente;
+          el contador debe validarlo con la herramienta de la DGII antes de enviarlo.
+          {!rnc && <b className="text-error"> Falta el RNC de la empresa (Configuración → Datos de la empresa).</b>}
+        </p>
+      </div>
+      <MensajeError>{error}</MensajeError>
+      {!r ? (!error && <Cargando />) : (
+        <>
+          <div className="mb-4 grid gap-3 sm:grid-cols-4">
+            <Metrica titulo="Registros" valor={String(filas.length)} detalle={`${filas.filter((x) => x.origen === "gasto").length} gastos · ${filas.filter((x) => x.origen === "compra").length} compras`} />
+            <Metrica titulo="Monto facturado" valor={rd(r.monto)} detalle="Sin ITBIS" />
+            <Metrica titulo="ITBIS facturado" valor={rd(r.itbis)} detalle="Va al IT-1 como ITBIS en compras" />
+            <Metrica titulo="Sin completar" valor={String(pendientes.length)} tono={pendientes.length ? "text-aviso" : ""} detalle="No van al archivo" />
+          </div>
+          {filas.length === 0 ? <div className="tarjeta mb-4"><Vacio icono="escudo" titulo="Sin compras con NCF en este período">Si no hubo compras ni gastos con comprobante, el 606 se presenta «sin movimiento».</Vacio></div>
+            : <div className="mb-6"><Tabla lista={filas} /></div>}
+          {pendientes.length > 0 && (
+            <>
+              <h2 className="mb-1 text-lg font-semibold">Sin NCF o sin RNC ({pendientes.length})</h2>
+              <p className="mb-3 text-sm text-suave">
+                No van al archivo. Los que sí tienen comprobante del suplidor se completan con <b>Editar</b>{admin ? "" : " (solo el administrador)"};
+                nómina, impuestos y otros pagos sin NCF se quedan aquí.
+              </p>
+              <Tabla lista={pendientes} conFalta />
+            </>
+          )}
+        </>
+      )}
+      {editar && <Editar606 fila={editar} onCerrar={() => setEditar(null)} onListo={() => { setEditar(null); setRecarga((n) => n + 1); }} />}
+    </>
+  );
+}
+
+/** Corrige los datos fiscales de un gasto o compra (rpc fiscal_606_editar; solo el administrador; queda en la bitácora). */
+function Editar606({ fila, onCerrar, onListo }) {
+  const [f, setF] = useState({ nombre: fila.nombre ?? "", rnc: fila.rnc ?? "", ncf: fila.ncf ?? "", fecha: isoDeTxt(fila.fecha),
+    tipo: fila.tipo, itbis: String(fila.itbis ?? 0), motivo: "" });
+  const [error, setError] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const poner = (k) => (e) => setF((v) => ({ ...v, [k]: e.target.value }));
+  const gasto = fila.origen === "gasto";
+
+  async function guardar(e) {
+    e.preventDefault(); setError("");
+    if (!f.motivo.trim()) return setError("Escriba el motivo de la corrección.");
+    const datos = { rnc: f.rnc, ncf: f.ncf, fecha: f.fecha || null, tipo: f.tipo, itbis: f.itbis === "" ? 0 : Number(f.itbis) };
+    if (gasto) datos.nombre = f.nombre;
+    setGuardando(true);
+    try {
+      await q(db.rpc("fiscal_606_editar", { p_origen: fila.origen, p_id: fila.id, p_datos: datos, p_motivo: f.motivo.trim() }));
+      onListo();
+    } catch (err) { setError(err.message); }
+    finally { setGuardando(false); }
+  }
+
+  return (
+    <Ventana titulo={`Corregir ${numeroDoc(gasto ? "G" : "OC", fila.numero)} para el 606`} onCerrar={onCerrar}>
+      <form onSubmit={guardar} className="grid gap-4 sm:grid-cols-2">
+        <p className="text-sm text-suave sm:col-span-2">{fila.detalle} · {rd(Number(fila.total) + Number(fila.itbis))}. El monto no se cambia aquí: si está mal, anule el gasto y regístrelo de nuevo.</p>
+        {gasto && <Campo etiqueta="Suplidor" className="sm:col-span-2"><input className="campo" value={f.nombre} onChange={poner("nombre")} /></Campo>}
+        <Campo etiqueta="RNC / cédula del suplidor" ayuda={gasto ? null : "Vacío = el RNC del proveedor."}><input className="campo font-mono" value={f.rnc} onChange={poner("rnc")} placeholder="9 u 11 dígitos" /></Campo>
+        <Campo etiqueta="NCF"><input className="campo font-mono uppercase" value={f.ncf} onChange={poner("ncf")} placeholder="B0100000001" /></Campo>
+        <Campo etiqueta="Fecha del comprobante"><input type="date" className="campo" value={f.fecha} max={hoyRD()} onChange={poner("fecha")} /></Campo>
+        <Campo etiqueta="ITBIS facturado (RD$)"><input className="campo tabular-nums" inputMode="decimal" value={f.itbis} onChange={poner("itbis")} /></Campo>
+        <Campo etiqueta="Tipo de bienes y servicios" className="sm:col-span-2">
+          <select className="campo" value={f.tipo} onChange={poner("tipo")}>{Object.entries(TIPOS_606).map(([k, t]) => <option key={k} value={k}>{k} · {t}</option>)}</select>
+        </Campo>
+        <Campo etiqueta="Motivo de la corrección" className="sm:col-span-2"><input className="campo" value={f.motivo} onChange={poner("motivo")} placeholder="Ej.: el NCF estaba mal escrito" required /></Campo>
+        <div className="sm:col-span-2"><MensajeError>{error}</MensajeError></div>
+        <div className="flex justify-end gap-2 sm:col-span-2">
+          <button type="button" className="btn-secundario" onClick={onCerrar}>Cancelar</button>
+          <button className="btn-primario" disabled={guardando}>{guardando ? "Guardando…" : "Guardar corrección"}</button>
+        </div>
+      </form>
+    </Ventana>
   );
 }
