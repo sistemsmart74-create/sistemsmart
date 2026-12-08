@@ -158,7 +158,7 @@ export default function App() {
   return (
     <div className="min-h-dvh">
       <div className="no-imprimir"><Encabezado /></div>
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 print:max-w-none print:p-0">{pagina}</main>
+      <main className={`mx-auto ${camino === "/inventario" ? "max-w-none" : "max-w-7xl"} px-4 py-6 sm:px-6 print:max-w-none print:p-0`}>{pagina}</main>
     </div>
   );
 }

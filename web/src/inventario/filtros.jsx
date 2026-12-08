@@ -21,7 +21,7 @@ export function filtrosRpc(f) {
   };
 }
 
-export function PanelFiltros({ f, setF, autoFocus = false }) {
+export function PanelFiltros({ f, setF, autoFocus = false, extra = null }) {
   const { campo } = useSesion();
   const catalogo = useCatalogo();
   const id = useId();
@@ -35,30 +35,32 @@ export function PanelFiltros({ f, setF, autoFocus = false }) {
     return catalogo.modelos.filter((x) => !m || x.marca_id === m.id);
   }, [catalogo, f.marca]);
 
+  // Mismo orden que el buscador de Expherto (ya es costumbre): Referencia · Nombre · Marca · Modelo · Año · Calidad.
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-      <Filtro etiqueta="Nombre" className="col-span-2 md:col-span-1 lg:col-span-2">
-        <input className="campo" value={f.nombre} onChange={cambiar("nombre")} placeholder="Ej.: bumper delantero" autoFocus={autoFocus} />
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-6 lg:grid-cols-12">
+      <Filtro etiqueta={campo("codigo_alterno").activo ? `Referencia o ${campo("codigo_alterno").nombre.toLowerCase()}` : "Referencia"} className="col-span-2 lg:col-span-2">
+        <input className="campo font-mono" value={f.referencia} onChange={cambiar("referencia")} placeholder="Ej.: 52119-0K010" autoFocus={autoFocus} />
       </Filtro>
-      {campo("marca").activo && <Filtro etiqueta={campo("marca").nombre}>
+      <Filtro etiqueta="Nombre" className="col-span-2 md:col-span-4 lg:col-span-4">
+        <input className="campo" value={f.nombre} onChange={cambiar("nombre")} placeholder="Ej.: bumper delantero" />
+      </Filtro>
+      {campo("marca").activo && <Filtro etiqueta={campo("marca").nombre} className="md:col-span-2 lg:col-span-2">
         <input className="campo" value={f.marca} onChange={cambiar("marca")} placeholder="Ej.: Toyota" list={`${id}-marcas`} />
       </Filtro>}
-      {campo("modelo").activo && <Filtro etiqueta={campo("modelo").nombre}>
+      {campo("modelo").activo && <Filtro etiqueta={campo("modelo").nombre} className="md:col-span-2 lg:col-span-2">
         <input className="campo" value={f.modelo} onChange={cambiar("modelo")} placeholder="Ej.: Hilux" list={`${id}-modelos`} />
       </Filtro>}
-      {campo("anio").activo && <Filtro etiqueta={campo("anio").nombre}>
-        <input className="campo" value={f.anio} onChange={cambiar("anio")} placeholder="Ej.: 2017" inputMode="numeric" maxLength={4} />
+      {campo("anio").activo && <Filtro etiqueta={campo("anio").nombre} className="lg:col-span-1">
+        <input className="campo" value={f.anio} onChange={cambiar("anio")} placeholder="2017" inputMode="numeric" maxLength={4} />
       </Filtro>}
-      {campo("calidad").activo && <Filtro etiqueta={campo("calidad").nombre}>
+      {campo("calidad").activo && <Filtro etiqueta={campo("calidad").nombre} className="lg:col-span-1">
         <select className="campo" value={f.calidad} onChange={cambiar("calidad")}>
           <option value="">Todas</option>
           {CALIDADES.map((c) => <option key={c.valor} value={c.valor}>{c.nombre} ({c.sufijo})</option>)}
         </select>
       </Filtro>}
-      <Filtro etiqueta={campo("codigo_alterno").activo ? `Referencia o ${campo("codigo_alterno").nombre.toLowerCase()}` : "Referencia"} className="col-span-2 lg:col-span-2">
-        <input className="campo font-mono" value={f.referencia} onChange={cambiar("referencia")} placeholder="Ej.: 52119-0K010" />
-      </Filtro>
-      <div className="col-span-2 flex flex-wrap items-end gap-x-5 gap-y-2 md:col-span-3 lg:col-span-4">
+      {extra && <div className="col-span-2 md:col-span-6 lg:col-span-6">{extra}</div>}
+      <div className={`col-span-2 flex flex-wrap items-end gap-x-5 gap-y-2 md:col-span-6 ${extra ? "lg:col-span-6" : "lg:col-span-12"}`}>
         <Casilla checked={f.con} onChange={cambiar("con")}>Con existencia</Casilla>
         <Casilla checked={f.sin} onChange={cambiar("sin")}>Sin existencia</Casilla>
         {hayFiltros(f) && <button type="button" className="btn-fantasma ml-auto" onClick={() => setF(filtrosVacios())}>Limpiar filtros</button>}
