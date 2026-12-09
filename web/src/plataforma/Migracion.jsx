@@ -8,18 +8,24 @@ import Icono from "../lib/Icono";
 // Se carga por partes y en tandas (migrar_vendedores → _proveedores → _clientes → _piezas, 0031);
 // volver a cargar no duplica: enlaza por el código de Expherto (codigo_origen).
 
+// [parte, texto, tanda, de dónde salen las filas (si no es datos[parte]), marcada al abrir]
 const PARTES = [
+  ["marcas", "Marcas con su abreviatura (HD = HONDA, TY = TOYOTA)", 100],
   ["vendedores", "Vendedores", 100],
   ["proveedores", "Proveedores", 300],
   ["clientes", "Clientes (descuento, crédito y vendedor)", 300],
   ["piezas", "Piezas (precio, costo, existencia y ubicación por almacén)", 250],
+  ["codigos", "Solo los códigos alterno y corto de las piezas ya cargadas (no toca existencia ni precio)", 1000,
+   (d) => (d.piezas ?? []).map((p) => ({ codigo: p.codigo, codigo_alterno: p.codigo_alterno, codigo_corto: p.codigo_corto })), false],
+  ["historial", "Historial (tarjetero): ventas, compras, transferencias y demás movimientos; reemplaza el que ya esté", 3000],
 ];
+const filasDe = (d, [k, , , de]) => (de ? de(d) : d[k] ?? []);
 
 export default function Migracion({ empresa }) {
   const [archivo, setArchivo] = useState(null);
   const [datos, setDatos] = useState(null);
   const [error, setError] = useState("");
-  const [elegidas, setElegidas] = useState(() => Object.fromEntries(PARTES.map(([k]) => [k, true])));
+  const [elegidas, setElegidas] = useState(() => Object.fromEntries(PARTES.map(([k, , , , marcada = true]) => [k, marcada])));
   const [avance, setAvance] = useState(null);      // {parte, hecho, total}
   const [resultado, setResultado] = useState(null);  // {parte: {nuevos, actualizados, existencias}, avisos: []}
   const [reiniciar, setReiniciar] = useState(false);
@@ -38,13 +44,15 @@ export default function Migracion({ empresa }) {
     setError(""); setResultado(null);
     const res = { avisos: [] };
     try {
-      for (const [k, , tanda] of PARTES) {
+      for (const parte of PARTES) {
+        const [k, , tanda] = parte;
         if (!elegidas[k]) continue;
-        const filas = datos[k] ?? [];
+        const filas = filasDe(datos, parte);
         res[k] = { nuevos: 0, actualizados: 0, existencias: 0 };
         for (let i = 0; i < filas.length; i += tanda) {
           setAvance({ parte: k, hecho: i, total: filas.length });
-          const r = await q(db.rpc(`migrar_${k}`, { p_empresa: empresa.id, p_filas: filas.slice(i, i + tanda) }));
+          const r = await q(db.rpc(`migrar_${k}`, { p_empresa: empresa.id, p_filas: filas.slice(i, i + tanda),
+                                                         ...(k === "historial" ? { p_borrar: i === 0 } : {}) }));
           res[k].nuevos += r.nuevos; res[k].actualizados += r.actualizados; res[k].existencias += r.existencias ?? 0;
           res.avisos.push(...r.avisos);
         }
@@ -53,7 +61,7 @@ export default function Migracion({ empresa }) {
     finally { setAvance(null); setResultado(res); }
   }
 
-  const n = (k) => (datos?.[k]?.length ?? 0).toLocaleString("es-DO");
+  const n = (parte) => (datos ? filasDe(datos, parte).length : 0).toLocaleString("es-DO");
   const unidades = (alm) => (datos?.piezas ?? []).reduce((s, p) => s + Math.max(0, Number(p.almacenes?.find((a) => a.almacen === alm)?.existencia ?? 0)), 0);
   const almacenes = [...new Set((datos?.piezas ?? []).flatMap((p) => (p.almacenes ?? []).map((a) => a.almacen)))];
 
@@ -71,14 +79,14 @@ export default function Migracion({ empresa }) {
         <div className="mt-4 space-y-4">
           <div className="text-sm text-suave">Exportado el {String(datos.fecha ?? "").replace("T", " ")}</div>
           <div className="divide-y divide-borde rounded-md border border-borde">
-            {PARTES.map(([k, t]) => (
+            {PARTES.map((parte) => { const [k, t] = parte; return (
               <label key={k} className="flex items-center gap-3 px-3 py-2 text-sm">
                 <input type="checkbox" className="size-4 accent-zinc-900" checked={elegidas[k]} disabled={!!avance}
                        onChange={(e) => setElegidas((x) => ({ ...x, [k]: e.target.checked }))} />
                 <span className="flex-1">{t}</span>
-                <span className="tabular-nums text-suave">{n(k)}</span>
+                <span className="tabular-nums text-suave">{n(parte)}</span>
               </label>
-            ))}
+            ); })}
           </div>
           {almacenes.length > 0 && (
             <p className="text-sm">Existencia en el archivo: {almacenes.map((a) => <span key={a} className="mr-3"><b>{a}</b> {unidades(a).toLocaleString("es-DO")} unidades</span>)}</p>

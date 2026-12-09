@@ -8,7 +8,7 @@ import { Campo, EnPagina, MensajeError, Ventana } from "../lib/ui";
 // Crear o editar una pieza. Cada grupo de datos se habilita según el permiso de la persona:
 // datos (editar_piezas), ubicación (editar_ubicacion) y precio (editar_precios).
 // La base vuelve a revisar todo (trigger piezas_antes): esto es solo para que se entienda.
-const vacio = { nombre: "", referencia: "", codigo_alterno: "", marca_id: "", modelo_id: "", anio_desde: "",
+const vacio = { nombre: "", referencia: "", codigo_alterno: "", codigo_corto: "", marca_id: "", modelo_id: "", anio_desde: "",
                 anio_hasta: "", calidad: "", ubicacion: "", precio: "", stock_minimo: "", notas: "" };
 
 const aTexto = (p) => Object.fromEntries(Object.keys(vacio).map((k) => [k, p?.[k] == null ? "" : String(p[k])]));
@@ -40,7 +40,7 @@ export default function FormPieza({ pieza, onCerrar, onGuardado, enPagina = fals
     const num = (v) => (v.trim() === "" ? null : Number(v));
     const txt = (v) => (v.trim() === "" ? null : v.trim());
     const datos = {
-      nombre: f.nombre.trim(), referencia: f.referencia.trim(), codigo_alterno: txt(f.codigo_alterno),
+      nombre: f.nombre.trim(), referencia: f.referencia.trim(), codigo_alterno: txt(f.codigo_alterno), codigo_corto: txt(f.codigo_corto),
       marca_id: num(f.marca_id), modelo_id: num(f.modelo_id), anio_desde: num(f.anio_desde),
       anio_hasta: num(f.anio_hasta), calidad: calidad || null, ubicacion: txt(f.ubicacion),
       precio: num(f.precio) ?? 0, stock_minimo: num(f.stock_minimo) ?? 0, notas: txt(f.notas),
@@ -85,6 +85,9 @@ export default function FormPieza({ pieza, onCerrar, onGuardado, enPagina = fals
           {ver("codigo_alterno") ? <Campo etiqueta={`${campo("codigo_alterno").nombre} (opcional)`}>
             <input className="campo font-mono" value={f.codigo_alterno} onChange={cambiar("codigo_alterno")} />
           </Campo> : <div className="hidden sm:block" />}
+          {ver("codigo_corto") && <Campo etiqueta={`${campo("codigo_corto").nombre} (opcional)`}>
+            <input className="campo font-mono" value={f.codigo_corto} onChange={cambiar("codigo_corto")} placeholder="HD10073AR" />
+          </Campo>}
           {ver("marca") && <Campo etiqueta={campo("marca").nombre}>
             <select className="campo" value={f.marca_id} onChange={(e) => setF((v) => ({ ...v, marca_id: e.target.value, modelo_id: "" }))}>
               <option value="">Sin marca</option>

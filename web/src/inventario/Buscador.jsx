@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { db, q } from "../lib/conexion";
 import { useSesion } from "../lib/sesion";
 import { Enlace, ir, useRuta } from "../lib/ruta";
-import { CALIDADES, anios, numeroDoc, preciosItbis, rd } from "../lib/formato";
+import { anios, numeroDoc, preciosItbis, rd } from "../lib/formato";
 import { Aviso, Campo, Cargando, Disponible, MensajeError, Titulo, Vacio, Ventana } from "../lib/ui";
 import Icono from "../lib/Icono";
 import { CAMPOS_FILTRO as CAMPOS, PanelFiltros, filtrosRpc } from "./filtros";
@@ -167,6 +167,9 @@ function BotonCotizar({ p, admin, onCotizar }) {
   );
 }
 
+// Precio en la tabla: solo el número (como Expherto), para que las columnas entren y cuadren.
+const num = (n) => Number(n).toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 // Ubicación corta: sin la palabra «tramo» (A-17, no «Tramo A-17»).
 const ubiCorta = (u) => (u ? u.replace(/\btramos?\b[\s:.-]*/gi, "").trim() || u : "—");
 
@@ -205,7 +208,7 @@ function Resultados({ filas, admin, onCotizar, verCompras, descuento = 0 }) {
   if (filas.length === 0) {
     return <div className="tarjeta"><Vacio icono="buscar" titulo={`No hay ${articulo.plural.toLowerCase()} con esos filtros`}>Pruebe quitando algún filtro o revise la referencia.</Vacio></div>;
   }
-  const th = "rotulo whitespace-nowrap px-2 py-1.5";
+  const th = "rotulo whitespace-nowrap px-1.5 py-1.5";
   return (
     <section className="tarjeta overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-borde px-4 py-2 text-sm text-suave">
@@ -220,12 +223,12 @@ function Resultados({ filas, admin, onCotizar, verCompras, descuento = 0 }) {
         <thead className="sticky top-0 z-10">
           <tr className="border-b border-borde bg-zinc-100 text-left">
             <th className={th}>Referencia</th>
-            {ver("codigo_alterno") && <th className={th}>{campo("codigo_alterno").nombre}</th>}
+            {ver("codigo_alterno") && <th className={th}>Alterno</th>}
+            {ver("codigo_corto") && <th className={th}>Código</th>}
             <th className={th}>Nombre</th>
             {ver("marca") && <th className={th}>{campo("marca").nombre}</th>}
             {ver("modelo") && <th className={th}>{campo("modelo").nombre}</th>}
             {ver("anio") && <th className={th}>{campo("anio").nombre}</th>}
-            {ver("calidad") && <th className={th} title={campo("calidad").nombre}>Cal.</th>}
             {ver("ubicacion") && <th className={th}>Ubic.</th>}
             {otros.map((a) => <Fragment key={a.id}>
               <th className={`${th} text-right`}>{nombreCorto(a.nombre)}</th>
@@ -245,7 +248,7 @@ function Resultados({ filas, admin, onCotizar, verCompras, descuento = 0 }) {
             const activa = i === sel;
             const pr = principal ? enAlm(p, principal.id) : null;
             const precios = p.precio > 0 ? (preciosItbis(p.precio, opciones) ?? { sin: Number(p.precio), con: Number(p.precio) }) : null;
-            const td = "whitespace-nowrap px-2 py-1";
+            const td = "whitespace-nowrap px-1.5 py-1";
             return (
               <tr key={p.id} data-fila={i} onClick={() => setSel(i)} onDoubleClick={() => abrir(p)}
                 className={`cursor-default border-b border-borde last:border-0 ${activa ? "bg-zinc-900 text-white" : "hover:bg-zinc-50"}`}>
@@ -253,11 +256,11 @@ function Resultados({ filas, admin, onCotizar, verCompras, descuento = 0 }) {
                   <Enlace a={`/inventario/pieza/${p.id}`} className={`underline underline-offset-2 ${activa ? "decoration-zinc-500" : "decoration-zinc-300 hover:decoration-zinc-900"}`}>{p.referencia}</Enlace>
                 </td>
                 {ver("codigo_alterno") && <td className={`${td} font-mono`}>{p.codigo_alterno ?? ""}</td>}
-                <td className={`${td} max-w-72 truncate`} title={p.nombre}>{p.nombre}</td>
+                {ver("codigo_corto") && <td className={`${td} font-mono`}>{p.codigo_corto ?? ""}</td>}
+                <td className={`${td} max-w-64 truncate`} title={p.nombre}>{p.nombre}</td>
                 {ver("marca") && <td className={td} title={p.marca ?? ""}>{p.marca_codigo || p.marca || ""}</td>}
-                {ver("modelo") && <td className={`${td} max-w-40 truncate`} title={p.modelo ?? ""}>{p.modelo ?? ""}</td>}
+                {ver("modelo") && <td className={`${td} max-w-32 truncate`} title={p.modelo ?? ""}>{p.modelo ?? ""}</td>}
                 {ver("anio") && <td className={`${td} tabular-nums`}>{p.anio_desde != null ? anios(p.anio_desde, p.anio_hasta) : ""}</td>}
-                {ver("calidad") && <td className={td} title={p.calidad ?? ""}>{CALIDADES.find((c) => c.valor === p.calidad)?.sufijo?.replace("-", "") ?? ""}</td>}
                 {ver("ubicacion") && <td className={`${td} font-medium`}>{ubiCorta(pr?.ubicacion ?? p.ubicacion)}</td>}
                 {otros.map((a) => {
                   const x = enAlm(p, a.id);
@@ -271,9 +274,9 @@ function Resultados({ filas, admin, onCotizar, verCompras, descuento = 0 }) {
                   <Cant x={{ existencia: p.existencia, disponible: p.disponible }} activa={activa} />
                 </td>
                 {verCompra && <td className={td}><EnCompras p={p} /></td>}
-                <td className={`${td} text-right tabular-nums`}>{precios ? rd(precios.sin) : <span className={activa ? "" : "text-suave"}>—</span>}</td>
-                {conItbis && <td className={`${td} text-right font-medium tabular-nums`}>{precios ? rd(precios.con) : ""}</td>}
-                {descuento > 0 && <td className={`${td} text-right font-semibold tabular-nums`}>{precios ? rd(neto(conItbis ? precios.con : precios.sin)) : ""}</td>}
+                <td className={`${td} text-right tabular-nums`}>{precios ? num(precios.sin) : <span className={activa ? "" : "text-suave"}>—</span>}</td>
+                {conItbis && <td className={`${td} text-right font-medium tabular-nums`}>{precios ? num(precios.con) : ""}</td>}
+                {descuento > 0 && <td className={`${td} text-right font-semibold tabular-nums`}>{precios ? num(neto(conItbis ? precios.con : precios.sin)) : ""}</td>}
                 {admin && <td className={`${td} text-right`}><BotonCotizar p={p} admin={admin} onCotizar={onCotizar} /></td>}
               </tr>
             );

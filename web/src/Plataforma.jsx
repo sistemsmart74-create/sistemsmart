@@ -10,6 +10,7 @@ import Migracion from "./plataforma/Migracion";
 // para cada una, cómo se llaman los campos y cuáles se usan. No ve los datos de las empresas.
 const CAMPOS = [
   ["codigo_alterno", "Código alterno de la referencia"],
+  ["codigo_corto", "Código corto (el «Código» de Expherto: HD10073AR)"],
   ["marca", "Marca del vehículo / fabricante"],
   ["modelo", "Modelo (con modelos combinados)"],
   ["anio", "Año o rango de años"],

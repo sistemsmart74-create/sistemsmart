@@ -38,7 +38,7 @@ export function PanelFiltros({ f, setF, autoFocus = false, extra = null }) {
   // Mismo orden que el buscador de Expherto (ya es costumbre): Referencia · Nombre · Marca · Modelo · Año · Calidad.
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-6 lg:grid-cols-12">
-      <Filtro etiqueta={campo("codigo_alterno").activo ? `Referencia o ${campo("codigo_alterno").nombre.toLowerCase()}` : "Referencia"} className="col-span-2 lg:col-span-2">
+      <Filtro etiqueta={campo("codigo_corto").activo || campo("codigo_alterno").activo ? "Referencia o código" : "Referencia"} className="col-span-2 lg:col-span-2">
         <input className="campo font-mono" value={f.referencia} onChange={cambiar("referencia")} placeholder="Ej.: 52119-0K010" autoFocus={autoFocus} />
       </Filtro>
       <Filtro etiqueta="Nombre" className="col-span-2 md:col-span-4 lg:col-span-4">

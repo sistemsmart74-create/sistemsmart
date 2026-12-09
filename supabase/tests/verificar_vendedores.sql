@@ -154,6 +154,54 @@ select prueba.como(null);
 select prueba.ok((select j ->> 'actualizados' from prueba.res where k = 'pz2') = '1'
                  and (select count(*) from piezas where codigo_origen = '4') = 1 and prueba.en('04711-S5P-A90G', 'HERRERA') = '3/H-16',
                  'Volver a cargar no duplica: actualiza y ajusta la existencia');
+
+-- ══ CÓDIGOS, MARCAS E HISTORIAL DE EXPHERTO (0034) ══
+select prueba.como('ffffffff-0000-0000-0000-000000000001');
+insert into prueba.res values ('mar', migrar_marcas(prueba.id('empA'), '[{"nombre": "HONDA", "codigo": "HD"}, {"nombre": "TOYOTA", "codigo": "TY"},
+                                                                     {"nombre": "SAAB", "codigo": "SB"}, {"nombre": "SUBARU", "codigo": "SB"}]'));
+insert into prueba.res values ('cod', migrar_codigos(prueba.id('empA'), '[{"codigo": "4", "codigo_alterno": "04711-S5P-A90G", "codigo_corto": "hd04121bas"},
+                                                                       {"codigo": "6", "codigo_corto": "TYHL091 RB"}]'));
+insert into prueba.res values ('his', migrar_historial(prueba.id('empA'), $$[
+  {"p": "4", "f": "2024-01-10", "t": "FCN", "d": "0300000001", "a": "HERRERA", "e": 3, "pr": 900, "co": 1200, "x": "TONG YANG", "fa": "F-77"},
+  {"p": "4", "f": "2024-02-01", "t": "TMS", "d": "0000000010", "a": "HERRERA", "s": 1, "de": "HERRERA", "al": "PRINCIPAL"},
+  {"p": "4", "f": "2024-02-01", "t": "TME", "d": "0000000010", "a": "PRINCIPAL", "e": 1, "de": "HERRERA", "al": "PRINCIPAL"},
+  {"p": "4", "f": "2024-03-05", "t": "SIC", "d": "0000090001", "a": "PRINCIPAL", "s": 1, "pr": 1411.76, "ds": 15, "x": "AUTOCAMIONES",
+   "fa": "0100050001", "ncf": "B0100000001", "v": "MELFIS", "o": "0000100001"},
+  {"p": "999", "f": "2024-03-05", "t": "SIC", "d": "0000090002", "a": "PRINCIPAL", "s": 1}
+]$$, true));
+select prueba.como(null);
+select prueba.ok((select string_agg(nombre || '=' || coalesce(codigo, '-'), ' ' order by nombre) from marcas
+                   where empresa_id = prueba.id('empA') and nombre in ('HONDA', 'TOYOTA', 'SAAB', 'SUBARU')) = 'HONDA=HD SAAB=SB SUBARU=- TOYOTA=TY'
+                 and jsonb_array_length((select j -> 'avisos' from prueba.res where k = 'mar')) = 1,
+                 'Marcas: toman la abreviatura de Expherto; el código repetido queda en los avisos');
+select prueba.ok((select codigo_alterno || ' ' || codigo_corto from piezas where codigo_origen = '4') = '04711-S5P-A90G HD04121BAS'
+                 and (select count(*) from historial where registro_id = (select id from piezas where codigo_origen = '4')
+                         and cambios ? 'codigo_corto') = 0,
+                 'Códigos alterno y corto sin tocar el historial de cambios');
+select prueba.ok((select j ->> 'nuevos' from prueba.res where k = 'his') = '4'
+                 and jsonb_array_length((select j -> 'avisos' from prueba.res where k = 'his')) = 1,
+                 'Historial: pasa lo de piezas cargadas y avisa lo demás');
+select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
+select prueba.ok((select count(*) from piezas_buscar(p_referencia => 'TYHL091RB')) = 1
+                 and (select codigo_corto from piezas_buscar(p_referencia => 'hd04121')) = 'HD04121BAS'
+                 and (select marca_codigo from piezas_buscar(p_referencia => 'TYHL091RB')) = 'TY',
+                 'El buscador encuentra por el código corto y trae la abreviatura de la marca');
+select prueba.ok((select string_agg(tipo || ':' || saldo_almacen || '/' || saldo, ' ') from pieza_historial_anterior((select id from piezas where codigo_origen = '4')))
+                   = 'SIC:0.00/2.00 TME:1.00/3.00 TMS:2.00/2.00 FCN:3.00/3.00',
+                 'Tarjetero: del más nuevo al más viejo con el saldo por almacén y total');
+select prueba.ok((select costo from pieza_historial_anterior((select id from piezas where codigo_origen = '4')) where tipo = 'FCN') = 1200,
+                 'El admin ve el costo');
+select prueba.como('aaaaaaaa-0000-0000-0000-000000000002');
+select prueba.ok((select coalesce(precio, 0) + coalesce(costo, 0) from pieza_historial_anterior((select prueba.pz('04711-S5P-A90G'))) where tipo = 'FCN') = 0
+                 and (select precio from pieza_historial_anterior((select prueba.pz('04711-S5P-A90G'))) where tipo = 'SIC') = 1411.76,
+                 'Sin el permiso de costos: ve el precio de venta, no el costo ni el precio de compra');
+select prueba.falla($$select * from historial_anterior$$, 'permission denied', 'La tabla no se lee directo');
+select prueba.como('bbbbbbbb-0000-0000-0000-000000000001');
+select prueba.ok((select count(*) from pieza_historial_anterior((select prueba.pz('04711-S5P-A90G')))) = 0, 'Otra empresa no ve el historial');
+select prueba.como('ffffffff-0000-0000-0000-000000000001');
+insert into prueba.res values ('his2', migrar_historial(prueba.id('empA'), '[{"p": "4", "f": "2024-01-10", "t": "FCN", "d": "1", "a": "HERRERA", "e": 3}]', true));
+select prueba.como(null);
+select prueba.ok((select count(*) from historial_anterior where empresa_id = prueba.id('empA')) = 1, 'Recargar el historial no duplica');
 -- ══ REINICIO DE EMPRESA ══
 select prueba.como('bbbbbbbb-0000-0000-0000-000000000001');
 insert into piezas (nombre, referencia, calidad, precio) values ('FARO B', 'B-1-R', 'reemplazo', 10);
@@ -177,6 +225,7 @@ select prueba.ok((select count(*) from piezas where empresa_id = prueba.id('empA
                  + (select count(*) from contadores where empresa_id = prueba.id('empA'))
                  + (select count(*) from cuentas where empresa_id = prueba.id('empA'))
                  + (select count(*) from conciliaciones_bancarias where empresa_id = prueba.id('empA'))
+                 + (select count(*) from historial_anterior where empresa_id = prueba.id('empA'))
                  + (select count(*) from conciliaciones_items where conciliacion_id = prueba.id('concR')) = 0,
                  'Reinicio: no queda nada de los datos de prueba');
 select prueba.ok((select count(*) from usuarios where empresa_id = prueba.id('empA')) = 2

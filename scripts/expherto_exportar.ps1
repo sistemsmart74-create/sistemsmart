@@ -89,7 +89,8 @@ select rtrim(m.merc_codigo) as codigo, rtrim(m.merc_referencia) as referencia, r
             when m.merc_ano like '[12][0-9][0-9][0-9]%' then cast(left(m.merc_ano, 4) as int) end as anio_hasta,
        case rtrim(m.cali_codigo) when '1' then 'genuina' when '2' then 'reemplazo' when '3' then 'usada' end as calidad,
        cast(isnull(m.merc_importe_1, 0) as decimal(12,2)) as precio, cast(nullif(m.merc_costo, 0) as decimal(12,2)) as costo,
-       nullif(rtrim(m.merc_codigo_barra), '') as codigo_alterno,
+       -- Como en la plantilla del inventario de Expherto: «Alterno» = referencia sin sufijo, «Codigo» = código corto (HD10073AR).
+       nullif(rtrim(m.merc_ref_codigo), '') as codigo_alterno, nullif(rtrim(m.merc_codigo_barra), '') as codigo_corto,
        cast(case when m.merc_estatus = 1 then 1 else 0 end as bit) as activa,
        (select case e.alma_codigo $casos end as almacen, cast(e.merc_existencia as decimal(12,2)) as existencia,
                case e.alma_codigo when '01' then coalesce(nullif(rtrim(m.merc_ubicacion_01), ''), nullif(rtrim(m.merc_ubicacion), ''))
@@ -104,6 +105,62 @@ select rtrim(m.merc_codigo) as codigo, rtrim(m.merc_referencia) as referencia, r
  where m.cia_codigo = 1
    and (m.merc_estatus = 1 or exists (select 1 from ex where ex.merc_codigo = m.merc_codigo and ex.merc_existencia <> 0))
  order by m.merc_codigo
+for json path
+"@
+
+Write-Host 'Marcas (abreviatura)…'
+# La abreviatura de Expherto (marc_alias: HD = HONDA, TY = TOYOTA) solo si es más corta que el nombre.
+$marcas = Leer-Json @"
+select rtrim(marc_nombre) as nombre, upper(rtrim(marc_alias)) as codigo
+  from if_marcas
+ where cia_codigo = 1 and marc_nombre not like '%.%'
+   and len(rtrim(marc_alias)) between 1 and 4 and len(rtrim(marc_alias)) < len(rtrim(marc_nombre))
+ order by marc_codigo
+for json path
+"@
+
+Write-Host 'Historial (tarjetero)…'
+# Cada movimiento de las piezas que se cargan (las mismas del paso Piezas). Ventas (SIC = conduce) con
+# la factura de la misma orden (precio, descuento, NCF); compras (FCN) con la factura del proveedor;
+# transferencias (TME entrada / TMS salida) con origen y destino. Claves cortas para que el archivo pese
+# menos: p pieza, f fecha, t tipo, d documento, a almacén, e entrada, s salida, pr precio, co costo,
+# ds descuento %, x cliente/proveedor/nota, fa factura, ncf, v vendedor, o orden, de/al almacenes.
+$historial = Leer-Json @"
+with pz as (
+  select m.merc_codigo from if_mercancias m
+   where m.cia_codigo = 1
+     and (m.merc_estatus = 1 or exists (select 1 from if_mercancias_existencias x where x.cia_codigo = 1 and x.merc_codigo = m.merc_codigo
+                                          and x.alma_codigo in ($alm1) and x.merc_existencia <> 0))
+), alm as (select alma_codigo, case alma_codigo $casos else upper(rtrim(alma_nombre)) end as nombre
+             from if_almacenes where cia_codigo = 1)
+select cast(i.merc_codigo as varchar(20)) as p, convert(char(10), i.tran_fecha, 23) as f, rtrim(i.tran_tipo) as t,
+       rtrim(i.tran_codigo) as d, a.nombre as a,
+       nullif(cast(i.merc_ecantidad as decimal(12,2)), 0) as e, nullif(cast(i.merc_scantidad as decimal(12,2)), 0) as s,
+       coalesce(nullif(cast(fv.merc_precio as decimal(12,2)), 0), nullif(cast(i.merc_precio as decimal(12,2)), 0)) as pr,
+       nullif(cast(i.merc_costo as decimal(12,2)), 0) as co,
+       nullif(cast(fv.merc_porc_descuento as decimal(6,2)), 0) as ds,
+       nullif(rtrim(coalesce(c.clie_nombre, case when i.tran_detalle not like '%REALIZADA EN FECHA%' and i.tran_detalle not like '...%' then i.tran_detalle end)), '') as x,
+       nullif(rtrim(coalesce(fv.fact_codigo, cp.fact_codigo, df.fact_codigo)), '') as fa,
+       nullif(rtrim(coalesce(fv.ncf_codigo, cp.ncf_codigo)), '') as ncf,
+       nullif(rtrim(v.vend_nombre), '') as v,
+       case when c.orig_codigo = 6 then nullif(rtrim(c.orig_numero), '') end as o,
+       ao.nombre as de, ad.nombre as al
+  from if_mercancias_inventario i
+  join pz on pz.merc_codigo = i.merc_codigo
+  left join alm a on a.alma_codigo = i.alma_codigo
+  left join if_conduces c on i.tran_tipo = 'SIC' and c.cia_codigo = 1 and c.cond_codigo = i.tran_codigo
+  left join cc_vendedores v on v.cia_codigo = 1 and v.vend_codigo = c.vend_codigo
+  outer apply (select top 1 f.fact_codigo, f.ncf_codigo, fd.merc_precio, fd.merc_porc_descuento
+                 from if_facturas f join if_facturas_detalle fd on fd.cia_codigo = f.cia_codigo and fd.fact_codigo = f.fact_codigo
+                where c.orig_codigo = 6 and f.cia_codigo = 1 and f.orig_codigo = 6 and f.orig_numero = c.orig_numero
+                  and fd.merc_codigo = i.merc_codigo and f.fact_estatus = 1) fv
+  left join if_compras cp on i.tran_tipo = 'FCN' and cp.cia_codigo = 1 and cp.comp_codigo = i.tran_codigo
+  left join if_devolucion_facturas df on i.tran_tipo = 'DFV' and df.cia_codigo = 1 and df.devo_codigo = i.tran_codigo
+  left join if_transferencias tr on i.tran_tipo in ('TME','TMS') and tr.cia_codigo = 1 and tr.tran_codigo = i.tran_codigo
+  left join alm ao on ao.alma_codigo = tr.alma_codigo_origen
+  left join alm ad on ad.alma_codigo = tr.alma_codigo_destino
+ where i.cia_codigo = 1
+ order by i.merc_codigo, i.tran_fecha, i.tran_codigo
 for json path
 "@
 
@@ -127,12 +184,14 @@ $cn.Close()
 
 $fecha = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
 $avisos = ($raros | ForEach-Object { ConvertTo-Json ([string]$_) }) -join ','
-$json = "{`"origen`":`"Expherto`",`"fecha`":`"$fecha`",`"avisos`":[$avisos],`"vendedores`":$vendedores,`"proveedores`":$proveedores,`"clientes`":$clientes,`"piezas`":$piezas}"
+$json = "{`"origen`":`"Expherto`",`"fecha`":`"$fecha`",`"avisos`":[$avisos],`"marcas`":$marcas,`"vendedores`":$vendedores,`"proveedores`":$proveedores,`"clientes`":$clientes,`"piezas`":$piezas,`"historial`":$historial}"
 $archivo = Join-Path $salida 'expherto.json'
 [IO.File]::WriteAllText($archivo, $json, (New-Object Text.UTF8Encoding $false))
 
-$d = $json | ConvertFrom-Json
+# El resumen se saca sin el historial (son cientos de miles de filas).
+$d = ($json.Substring(0, $json.IndexOf(',"historial":')) + '}') | ConvertFrom-Json
+$nHist = ([regex]::Matches($historial, '"p":')).Count
 Write-Host ("Listo: {0}" -f $archivo)
-Write-Host ("  vendedores {0} · proveedores {1} · clientes {2} ({3} con descuento) · piezas {4}" -f `
-  $d.vendedores.Count, $d.proveedores.Count, $d.clientes.Count, ($d.clientes | Where-Object { $_.descuento -gt 0 }).Count, $d.piezas.Count)
+Write-Host ("  marcas {5} · vendedores {0} · proveedores {1} · clientes {2} ({3} con descuento) · piezas {4} · historial {6}" -f `
+  $d.vendedores.Count, $d.proveedores.Count, $d.clientes.Count, ($d.clientes | Where-Object { $_.descuento -gt 0 }).Count, $d.piezas.Count, $d.marcas.Count, $nHist)
 Write-Host '  Datos raros:'; $raros | ForEach-Object { Write-Host "   · $_" }

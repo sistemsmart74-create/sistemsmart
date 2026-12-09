@@ -26,10 +26,12 @@ async function como(sql, params) {
   });
 }
 const avisos = [];
-for (const [parte, tanda] of [["vendedores", 100], ["proveedores", 300], ["clientes", 300], ["piezas", 250]]) {
+for (const [parte, tanda] of [["marcas", 100], ["vendedores", 100], ["proveedores", 300], ["clientes", 300], ["piezas", 250], ["historial", 3000]]) {
   const t0 = Date.now(); let nuevos = 0, act = 0;
   for (let i = 0; i < datos[parte].length; i += tanda) {
-    const [r] = await como(`select migrar_${parte}($1, $2::jsonb) as r`, [emp.id, JSON.stringify(datos[parte].slice(i, i + tanda))]);
+    const [r] = parte === "historial"
+      ? await como(`select migrar_historial($1, $2::jsonb, $3) as r`, [emp.id, JSON.stringify(datos[parte].slice(i, i + tanda)), i === 0])
+      : await como(`select migrar_${parte}($1, $2::jsonb) as r`, [emp.id, JSON.stringify(datos[parte].slice(i, i + tanda))]);
     nuevos += r.r.nuevos; act += r.r.actualizados; avisos.push(...r.r.avisos);
   }
   console.log(`${parte}: ${datos[parte].length} → nuevos ${nuevos}, actualizados ${act} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
@@ -47,6 +49,21 @@ console.log(`avisos de la carga: ${avisos.length}`); for (const a of avisos.slic
 const tipos = {}; for (const a of avisos) { const k = a.replace(/[0-9]+/g, "#").replace(/«[^»]*»/g, "«…»").replace(/\(.*?\)/g, "(…)").slice(0, 90); tipos[k] = (tipos[k] ?? 0) + 1; }
 console.log(Object.entries(tipos).sort((x, y) => y[1] - x[1]).slice(0, 15));
 for (const a of avisos.filter((x) => x.includes("no se cargó")).slice(0, 8)) console.log("  ✗ " + a);
+
+// Historial: el saldo final del tarjetero contra la existencia cargada, y una pieza de muestra.
+console.log("saldo del tarjetero = existencia cargada:", (await db.query(`with s as (select h.pieza_id, h.almacen, sum(h.entrada - h.salida) n from historial_anterior h group by 1, 2)
+  select count(*)::int total, count(*) filter (where s.n = coalesce(ex.existencia, 0))::int cuadran
+    from s join almacenes a on a.empresa_id = $1 and a.nombre = s.almacen
+    left join existencias ex on ex.pieza_id = s.pieza_id and ex.almacen_id = a.id`, [emp.id])).rows[0]);
+const [muestra] = (await db.query("select id, referencia, codigo_alterno, codigo_corto from piezas where codigo_origen = '1'")).rows;
+console.log(muestra);
+const t1 = Date.now();
+const hist = await db.transaction(async (tx) => {
+  await tx.exec("select set_config('request.jwt.claim.sub', (select user_id::text from usuarios where es_admin order by 1 limit 1), true); set local role authenticated;");
+  return (await tx.query('select * from pieza_historial_anterior($1)', [muestra.id])).rows;
+});
+console.log(`tarjetero de la pieza: ${hist.length} filas en ${Date.now() - t1} ms`, hist.slice(0, 3));
+console.log((await db.query("select string_agg(coalesce(codigo, '-') || '=' || nombre, ' ' order by nombre) m from marcas where empresa_id = " + emp.id + " and codigo is not null")).rows[0].m);
 
 // Segunda carga: no duplica.
 const [r2] = await como(`select migrar_piezas($1, $2::jsonb) as r`, [emp.id, JSON.stringify(datos.piezas.slice(0, 200))]);

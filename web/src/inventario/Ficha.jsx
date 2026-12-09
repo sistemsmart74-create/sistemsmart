@@ -9,6 +9,7 @@ import { Campo, Cargando, MensajeError, Insignia, Vacio, Ventana } from "../lib/
 import Icono from "../lib/Icono";
 import FormPieza from "./FormPieza";
 import { nombreCorto } from "./almacenes";
+import { HistorialExpherto, TransferenciasPieza } from "./HistorialFicha";
 
 /** Existencia y ubicación de la pieza en cada almacén (0029). La ubicación se cambia aquí por almacén. */
 function PorAlmacenFicha({ pieza, almacenes, existencias, onCambio }) {
@@ -73,7 +74,7 @@ export default function Ficha({ id }) {
     try {
       const pieza = await q(db.from("piezas").select("*").eq("id", id).maybeSingle());
       if (!pieza) return setD({ pieza: null });
-      const [retenciones, ventas, movimientos, costo, historial, devoluciones, compras, almacenes, existencias] = await Promise.all([
+      const [retenciones, ventas, movimientos, costo, historial, devoluciones, compras, almacenes, existencias, trLineas, anterior] = await Promise.all([
         q(db.from("vista_retenciones").select("*").eq("pieza_id", id).order("creado_en")),
         q(db.from("vista_ventas_pieza").select("*").eq("pieza_id", id).order("fecha", { ascending: false }).limit(50)),
         q(db.from("movimientos").select("*").eq("pieza_id", id).order("fecha", { ascending: false }).order("id", { ascending: false }).limit(50)),
@@ -83,8 +84,12 @@ export default function Ficha({ id }) {
         puede("entradas", "costos") ? q(db.rpc("pieza_compras", { p_pieza: Number(id) })) : null,
         q(db.from("almacenes").select("*").order("principal", { ascending: false }).order("nombre")),
         q(db.from("vista_existencias").select("*").eq("pieza_id", id)),
+        q(db.from("vista_traslado_lineas").select("id, traslado_id, cantidad, pedida").eq("pieza_id", id)),
+        q(db.rpc("pieza_historial_anterior", { p_pieza: Number(id) })).catch(() => []),
       ]);
-      setD({ pieza, retenciones, ventas, movimientos, costo, historial, devoluciones, compras, almacenes, existencias });
+      const ids = [...new Set(trLineas.map((l) => l.traslado_id))];
+      const traslados = ids.length ? await q(db.from("vista_traslados").select("*").in("id", ids)) : [];
+      setD({ pieza, retenciones, ventas, movimientos, costo, historial, devoluciones, compras, almacenes, existencias, trLineas, traslados, anterior });
     } catch (e) {
       setError(e.message);
     }
@@ -144,6 +149,7 @@ export default function Ficha({ id }) {
               <Dato t={`Con ITBIS (${preciosItbis(p.precio, opciones).tasa} %)`}><span className="text-base font-semibold tabular-nums">{rd(preciosItbis(p.precio, opciones).con)}</span></Dato>
             </> : <Dato t="Precio"><span className="text-base font-semibold tabular-nums">{p.precio > 0 ? rd(p.precio) : "Sin precio"}</span></Dato>}
             {ver("codigo_alterno") && <Dato t={campo("codigo_alterno").nombre}><span className="font-mono">{p.codigo_alterno ?? "—"}</span></Dato>}
+            {ver("codigo_corto") && <Dato t={campo("codigo_corto").nombre}><span className="font-mono">{p.codigo_corto ?? "—"}</span></Dato>}
             <Dato t="Stock mínimo">{p.stock_minimo}</Dato>
             {p.notas && <Dato t="Notas" className="col-span-2 sm:col-span-4">{p.notas}</Dato>}
           </dl>
@@ -210,12 +216,16 @@ export default function Ficha({ id }) {
       </div>
 
       <div className="mt-4">
-        <Tabla titulo="Movimientos (kardex)" vacio="Sin movimientos."
+        <Tabla titulo="Tarjetero (kardex) de este sistema" vacio="Sin movimientos."
           columnas={["Fecha", "Movimiento", "Existencia", "Retenido", "Quién", "Detalle"]} filas={d.movimientos}
           fila={(m) => [fecha(m.fecha), <>{TIPOS_MOVIMIENTO[m.tipo] ?? m.tipo}{d.almacenes.length > 1 && <div className="text-xs text-suave">{nombreCorto(d.almacenes.find((a) => a.id === m.almacen_id)?.nombre)}</div>}</>,
                         <Cambio d={m.d_existencia} queda={m.existencia_despues} />, <Cambio d={m.d_retenido} queda={m.retenido_despues} />,
                         catalogo.usuario(m.usuario), <span className="text-suave">{m.motivo ?? ""}</span>]} />
       </div>
+
+      <div className="mt-4"><TransferenciasPieza lineas={d.trLineas} traslados={d.traslados} /></div>
+
+      {d.anterior.length > 0 && <div className="mt-4"><HistorialExpherto filas={d.anterior} verCostos={puede("costos")} /></div>}
 
       {d.historial && (
         <div className="mt-4">
@@ -249,7 +259,7 @@ function resumenCompras(cs) {
   return partes.length ? ` · ${partes.join(" · ")}` : "";
 }
 
-const ETIQUETAS = { nombre: "Descripción", referencia: "Referencia", codigo_alterno: "Código alterno", marca_id: "Marca",
+const ETIQUETAS = { nombre: "Descripción", referencia: "Referencia", codigo_alterno: "Código alterno", codigo_corto: "Código corto", marca_id: "Marca",
   modelo_id: "Modelo", anio_desde: "Año desde", anio_hasta: "Año hasta", calidad: "Calidad", ubicacion: "Ubicación",
   precio: "Precio", stock_minimo: "Stock mínimo", notas: "Notas", activa: "Activa", costo: "Costo", margen: "Margen" };
 const valor = (k, v) => (v == null ? "—" : k === "precio" || k === "costo" ? rd(v) : k === "margen" ? pct(v) : k === "calidad" ? nombreCalidad(v) : String(v));

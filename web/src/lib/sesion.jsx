@@ -7,6 +7,7 @@ const Contexto = createContext(null);
 export const CAMPOS_BASE = {
   articulo: { singular: "Pieza", plural: "Piezas" },
   codigo_alterno: { nombre: "Código alterno", activo: true },
+  codigo_corto: { nombre: "Código corto", activo: true },
   marca: { nombre: "Marca", activo: true },
   modelo: { nombre: "Modelo", activo: true },
   anio: { nombre: "Año", activo: true },
