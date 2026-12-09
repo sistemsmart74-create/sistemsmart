@@ -257,9 +257,9 @@ function Resultados({ filas, admin, onCotizar, verCompras, descuento = 0 }) {
                 </td>
                 {ver("codigo_alterno") && <td className={`${td} font-mono`}>{p.codigo_alterno ?? ""}</td>}
                 {ver("codigo_corto") && <td className={`${td} font-mono`}>{p.codigo_corto ?? ""}</td>}
-                <td className={`${td} max-w-64 truncate`} title={p.nombre}>{p.nombre}</td>
+                <td className={`${td} max-w-52 truncate`} title={p.nombre}>{p.nombre}</td>
                 {ver("marca") && <td className={td} title={p.marca ?? ""}>{p.marca_codigo || p.marca || ""}</td>}
-                {ver("modelo") && <td className={`${td} max-w-32 truncate`} title={p.modelo ?? ""}>{p.modelo ?? ""}</td>}
+                {ver("modelo") && <td className={`${td} max-w-28 truncate`} title={p.modelo ?? ""}>{p.modelo ?? ""}</td>}
                 {ver("anio") && <td className={`${td} tabular-nums`}>{p.anio_desde != null ? anios(p.anio_desde, p.anio_hasta) : ""}</td>}
                 {ver("ubicacion") && <td className={`${td} font-medium`}>{ubiCorta(pr?.ubicacion ?? p.ubicacion)}</td>}
                 {otros.map((a) => {
