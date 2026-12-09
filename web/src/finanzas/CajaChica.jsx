@@ -242,7 +242,7 @@ export function CajaChica() {
                     <div>
                       <label className="rotulo">Sale de (opcional)</label>
                       <select className="campo w-full" value={form.cuenta} onChange={cambia("cuenta")}>
-                        <option value="">Sin indicar</option>
+                        <option value="">Sin indicar (la primera caja)</option>
                         {cuentasMetodo.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                       </select>
                     </div>

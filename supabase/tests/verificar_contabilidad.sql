@@ -231,8 +231,9 @@ select prueba.ok((select (m ->> 'anterior')::numeric = 0
                     from contabilidad_mayor((select id from cuentas_contables where clave_sistema = 'cxc'), _hoy() - 30, _hoy()) m),
                  'Libro mayor de Clientes: cada movimiento y el saldo corrido termina en el saldo de la cuenta');
 select prueba.ok((select bool_and(case when x ->> 'nombre' = 'Caja de ventas' then (x ->> 'diferencia')::numeric = 1000
+                                       when x ->> 'nombre' = 'Proveedores locales' then (x ->> 'diferencia')::numeric = 4500   -- la compra de prueba no tiene proveedor
                                        else (x ->> 'diferencia')::numeric = 0 end)
-                         and count(*) = 4
+                         and count(*) = 5
                     from jsonb_array_elements(contabilidad_cuadre()) x),
                  'Cuadre: inventario, clientes y banco igual que los módulos; la caja difiere en su saldo inicial (1,000)',
                  (select string_agg(x ->> 'nombre' || '=' || (x ->> 'diferencia'), ', ') from jsonb_array_elements(contabilidad_cuadre()) x));
@@ -267,7 +268,7 @@ select prueba.guarda('ap', (asiento_registrar(_hoy(), 'Saldos iniciales', jsonb_
   jsonb_build_object('cuenta_id', (select contable_id from cuentas where id = prueba.id('caja')), 'debe', 1000),
   jsonb_build_object('cuenta_id', (select id from cuentas_contables where clave_sistema = 'saldos_iniciales'), 'haber', 1000)), true) ->> 'id')::bigint);
 select prueba.ok((select origen = 'apertura' from asientos where id = prueba.id('ap'))
-                 and (select bool_and((x ->> 'diferencia')::numeric = 0) from jsonb_array_elements(contabilidad_cuadre()) x),
+                 and (select bool_and((x ->> 'diferencia')::numeric = 0) from jsonb_array_elements(contabilidad_cuadre()) x where x ->> 'nombre' <> 'Proveedores locales'),
                  'Con el asiento de apertura la contabilidad cuadra con los módulos');
 
 -- ══ CATÁLOGO: subcuentas y edición ══
@@ -328,4 +329,61 @@ select prueba.guarda('otro0', (cuenta_crear('Tarjeta', 'otro') ->> 'id')::bigint
 select prueba.ok((select count(*) = 0 from asiento_lineas l join cuentas c on c.contable_id = l.cuenta_id where c.id = prueba.id('otro0')),
                  'Cuenta sin saldo inicial no genera asiento');
 select prueba.falla($$select cuenta_crear('X', 'banco', null, -5)$$, 'negativo', 'Saldo inicial negativo se rechaza');
+select prueba.como(null);
+
+-- ══ 0036 · INVENTARIO INICIAL, CAJA CHICA, CUADRE Y AVISOS ══
+select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
+select piezas_importar($$[{"fila": 2, "referencia": "INI-1-R", "nombre": "PIEZA INICIAL", "existencia": 4, "costo": 250, "precio": 500},
+                          {"fila": 3, "referencia": "INI-2-R", "nombre": "SIN COSTO", "existencia": 2, "precio": 100}]$$::jsonb, true);
+select prueba.ok((select count(*) from asientos where origen = 'inventario_inicial') = 0, 'El inventario inicial se asienta al confirmar');
+set constraints all immediate; set constraints all deferred;
+select prueba.ok((select prueba.lineas(id) from asientos where origen = 'inventario_inicial') = '1.1.03.01:1000.00/0.00 3.3.02:0.00/1000.00'
+                 and (select concepto like '%1 sin costo%' from asientos where origen = 'inventario_inicial'),
+                 'Carga con existencia: Dr Inventario / Cr Saldos iniciales por existencia × costo (la que no tiene costo va en cero y se avisa)',
+                 (select prueba.lineas(id) || ' · ' || concepto from asientos where origen = 'inventario_inicial'));
+select prueba.ok((select (x ->> 'diferencia')::numeric from jsonb_array_elements(contabilidad_cuadre()) x where x ->> 'nombre' = 'Inventario de mercancía') = 0,
+                 'Después de la carga el inventario contable sigue cuadrando con el de los módulos');
+select prueba.ok(contabilidad_revisar() >= 0 and (select count(*) from asientos where origen = 'inventario_inicial') = 1,
+                 'Revisar no repite el asiento del inventario inicial');
+select prueba.ok(exists (select 1 from jsonb_array_elements(contabilidad_avisos()) a where a ->> 'tipo' = 'sin_costo' and a ->> 'texto' like '1 pieza(s)%'),
+                 'Aviso: piezas con existencia y sin costo');
+
+-- Caja chica: apertura, gasto, corrección, reposición desde el banco y anulación.
+select prueba.guarda('cch', (caja_chica_abrir(500) ->> 'id')::bigint);
+select caja_chica_egreso(prueba.id('cch'), 'Combustible', 'Gasoil', 120);
+set constraints all immediate; set constraints all deferred;
+select prueba.guarda('cche', max(id)) from cajas_chicas_movimientos where tipo = 'egreso';
+select prueba.ok((select prueba.lineas(id) from prueba.asi('caja_chica', prueba.id('cche'))) like '6.2.%:120.00/0.00 1.1.01.01.%:0.00/120.00',
+                 'Gasto de caja chica: Dr gasto de la categoría / Cr caja chica', (select prueba.lineas(id) from prueba.asi('caja_chica', prueba.id('cche'))));
+select caja_chica_movimiento_editar(prueba.id('cche'), 'Combustible', 'Gasoil', 150, 'era 150');
+select prueba.ok((select sum(l.debe - l.haber) from asientos a join asiento_lineas l on l.asiento_id = a.id
+                   where a.origen in ('caja_chica', 'caja_chica_cambio')
+                     and l.cuenta_id = (select cuenta_id from asiento_lineas where asiento_id = (prueba.asi('caja_chica', prueba.id('cche'))).id order by id limit 1)) = 150,
+                 'Corregir el monto: asiento por la diferencia (el gasto queda en 150)');
+select caja_chica_reponer(prueba.id('cch'), null, 'transferencia', prueba.id('banco'), 'TR-1');
+set constraints all immediate; set constraints all deferred;
+select prueba.ok((select prueba.lineas(a.id) from asientos a where a.origen = 'caja_chica' and a.concepto like 'Reposición%') like '1.1.01.01.%:150.00/0.00 1.1.01.02.01:0.00/150.00',
+                 'Reposición: Dr caja chica / Cr el banco de donde salió',
+                 (select prueba.lineas(a.id) from asientos a where a.origen = 'caja_chica' and a.concepto like 'Reposición%'));
+select prueba.ok((select (x ->> 'diferencia')::numeric from jsonb_array_elements(contabilidad_cuadre()) x where x ->> 'fuente' = 'Saldo de la caja chica') = 0,
+                 'El cuadre compara la caja chica y cuadra');
+select caja_chica_egreso(prueba.id('cch'), 'Combustible', 'Equivocado', 40);
+set constraints all immediate; set constraints all deferred;
+select prueba.guarda('cche2', max(id)) from cajas_chicas_movimientos where tipo = 'egreso';
+select caja_chica_movimiento_editar(prueba.id('cche2'), 'Combustible', 'Equivocado', 50, 'era 50');
+select caja_chica_movimiento_anular(prueba.id('cche2'), 'no era de la caja');
+select prueba.ok((prueba.asi('caja_chica', prueba.id('cche2'), 'anulacion')).id is not null
+                 and (select count(*) from asientos where origen = 'caja_chica_cambio' and evento = 'anulacion') = 1,
+                 'Anular el gasto reversa su asiento y el de la corrección',
+                 (select string_agg(origen || '/' || evento || '/' || coalesce(origen_id::text, '-'), ' ') from asientos where origen like 'caja_chica%'));
+
+-- Subcuenta que quedó sin banco (como después de reiniciar la empresa).
+select prueba.como(null);
+insert into cuentas_contables (empresa_id, codigo, nombre, tipo, naturaleza, padre_id, nivel)
+select empresa_id, codigo || '.99', 'Banco Viejo', tipo, naturaleza, id, nivel + 1 from cuentas_contables
+ where empresa_id = prueba.id('empA') and clave_sistema = 'grupo_banco';
+select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
+select prueba.ok(exists (select 1 from jsonb_array_elements(contabilidad_avisos()) a where a ->> 'tipo' = 'subcuenta' and a ->> 'texto' like '%Banco Viejo%')
+                 and not exists (select 1 from jsonb_array_elements(contabilidad_avisos()) a where a ->> 'texto' like '%Banco Popular%'),
+                 'Aviso: subcuenta de banco sin banco (las que tienen banco no salen)');
 select prueba.como(null);
