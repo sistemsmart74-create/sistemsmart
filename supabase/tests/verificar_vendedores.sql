@@ -208,6 +208,7 @@ insert into piezas (nombre, referencia, calidad, precio) values ('FARO B', 'B-1-
 select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
 -- Banco con conciliación y partidas (conciliaciones_items no lleva empresa_id)
 select prueba.guarda('bancoR', (cuenta_crear('Banco Reinicio', 'banco', '9', 5000) ->> 'id')::bigint);
+select prueba.guarda('ccR', (select contable_id from cuentas where id = prueba.id('bancoR')));
 select prueba.guarda('concR', (conciliacion_iniciar(prueba.id('bancoR'), current_date - 1, current_date, 5000) ->> 'id')::bigint);
 select prueba.como(null);
 insert into conciliaciones_items (conciliacion_id, documento_tipo, documento_numero, monto, fecha)
@@ -236,4 +237,13 @@ select prueba.ok((select count(*) from piezas where empresa_id = prueba.id('empB
 select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
 insert into clientes (nombre) values ('PRIMERO');
 select prueba.ok((select codigo from clientes where nombre = 'PRIMERO') = 1, 'Después del reinicio la numeración empieza en 1');
+select prueba.guarda('bancoR2', (cuenta_crear('Banco reinicio', 'banco', '9', 0) ->> 'id')::bigint);
+select prueba.como(null);
+select prueba.ok((select contable_id from cuentas where id = prueba.id('bancoR2')) = prueba.id('ccR')
+                 and (select count(*) from cuentas_contables where empresa_id = prueba.id('empA') and clave(nombre) = clave('Banco Reinicio')) = 1,
+                 'El banco creado otra vez reutiliza su subcuenta del catálogo (no la repite)');
+select prueba.como('aaaaaaaa-0000-0000-0000-000000000001');
+select prueba.guarda('bancoR3', (cuenta_crear('Banco Nuevo', 'banco', '10', 0) ->> 'id')::bigint);
+select prueba.como(null);
+select prueba.ok((select contable_id from cuentas where id = prueba.id('bancoR3')) <> prueba.id('ccR'), 'Un banco con otro nombre abre su propia subcuenta');
 select prueba.como(null);

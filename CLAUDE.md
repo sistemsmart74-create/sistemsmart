@@ -139,6 +139,7 @@ supabase/migrations/0031_vendedores_migracion.sql  vendedores y comisiones, cód
 supabase/migrations/0032_reiniciar_tablas_hijas.sql  el reinicio también vacía las tablas hijas sin empresa_id (conciliaciones_items)
 supabase/migrations/0033_pedidos_venta.sql  el documento de venta es el PEDIDO (PD-00001): prefijo y textos de las funciones de 0029/0030
 supabase/migrations/0034_codigos_historial_expherto.sql  código corto, marcas con abreviatura, historial (tarjetero) de Expherto; pruebas en verificar_vendedores.sql (38)
+supabase/migrations/0035_cuenta_reusa_subcuenta.sql  caja o banco creado otra vez (p. ej. tras el reinicio) reutiliza su subcuenta del catálogo
 web/src/inventario/HistorialFicha.jsx  ficha: transferencias de la pieza (TR/TA) e historial de Expherto en pestañas
 web/src/ventas/Vendedores.jsx          vendedores (% de comisión, usuario) y reporte de comisiones
 web/src/plataforma/Migracion.jsx       superusuario: cargar expherto.json por tandas (con avisos) y reiniciar la empresa
