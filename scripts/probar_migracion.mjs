@@ -65,6 +65,17 @@ const hist = await db.transaction(async (tx) => {
 console.log(`tarjetero de la pieza: ${hist.length} filas en ${Date.now() - t1} ms`, hist.slice(0, 3));
 console.log((await db.query("select string_agg(coalesce(codigo, '-') || '=' || nombre, ' ' order by nombre) m from marcas where empresa_id = " + emp.id + " and codigo is not null")).rows[0].m);
 
+// Lo que el admin revisa después de la carga (0037/0038): márgenes objetivo de Expherto y piezas por corregir.
+const revision = await db.transaction(async (tx) => {
+  await tx.exec("select set_config('request.jwt.claim.sub', (select user_id::text from usuarios where es_admin order by 1 limit 1), true); set local role authenticated;");
+  return {
+    margenes: (await tx.query('select margenes_resumen() r')).rows[0].r,
+    objetivo: (await tx.query(`select count(*) filter (where pc.margen is not null)::int con_margen, count(*) filter (where pc.margen = 95)::int en_95,
+      count(*) filter (where pc.costo = 100)::int costo_100 from piezas p join piezas_costos pc on pc.pieza_id = p.id where p.codigo_origen is not null`)).rows[0],
+  };
+});
+console.log('revisión después de la carga:', revision);
+
 // Segunda carga: no duplica.
 const [r2] = await como(`select migrar_piezas($1, $2::jsonb) as r`, [emp.id, JSON.stringify(datos.piezas.slice(0, 200))]);
 console.log(`recarga de 200 piezas → nuevos ${r2.r.nuevos}, actualizados ${r2.r.actualizados}, existencias cambiadas ${r2.r.existencias}`);

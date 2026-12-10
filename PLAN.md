@@ -278,6 +278,22 @@ editar_ubicacion · **Caja** = facturar, cobros, gastos · **Contabilidad** = co
 - **Falta de la migración:** saldos de CxC por factura pendiente y de CxP (cómo representarlos sin romper la numeración de facturas),
   historial de consulta (ventas, compras, devoluciones de 5–10 años; compras desde 2023 se perdieron por el hackeo), reemplazos y
   código de barras.
+- **Día de la implantación (pasos, 9-dic-2026).** Todo lo que se prueba ahora en la empresa de producción se repite igual desde la carga;
+  no hace falta ningún SQL a mano (el margen de Expherto ya entra con la carga, `0038`).
+  1. Expherto deja de facturar; se saca un **.bak del día** y se restaura en el SQL Server local (comprobar la fecha con
+     `msdb.dbo.backupset`: la copia del 8-dic era del 10-feb-2025).
+  2. `scripts/expherto_exportar.ps1` → `expherto.json` (trae existencia por almacén, costo, precio y «% de beneficio 1» = margen objetivo).
+     Ensayo antes: `node scripts/probar_migracion.mjs` (cuadra unidades por almacén y muestra la revisión de márgenes).
+  3. Plataforma › Reiniciar empresa (escribir el código) → Plataforma › Datos del sistema anterior: cargar todo.
+  4. Crear Caja general, Banco Popular y Banco BHD con esos nombres (reusan su subcuenta) y activar pedidos/transferencias si se usan.
+  5. **Corregir a partir de lo cargado** (todo con avisos en pantalla, nada se cambia solo):
+     - Inventario › Precios › **Márgenes y precios**: piezas por debajo de su margen (ensayo: ~2,640; 3,630 tienen 95 %, valor por
+       defecto de Expherto: revisar por grupos) y las que podrían bajar (~1,230). El admin ajusta con motivo; queda en «Ajustes de precio».
+     - Avisos de la carga: costo mayor que el precio (~312), sin precio (~525), existencias negativas cargadas en 0 (24), referencias
+       repetidas con « #código», piezas sin referencia que no se cargan.
+     - Contabilidad › Saldos iniciales y cuadre: `contabilidad_avisos` (piezas con existencia sin costo, subcuentas huérfanas).
+  6. Desde ahí cada contenedor: «Simular costos y precios» antes de llegar y «Recibir» (el precio sube con el margen; si baja, avisa).
+
 - **LO ÚLTIMO POR HACER — Seguridad y respaldos** (ya perdieron información por un hackeo): un respaldo diario propio descargado
   fuera de Supabase (además de los del plan), y verificación en dos pasos para el admin y el superusuario.
 
