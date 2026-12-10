@@ -144,8 +144,8 @@ select prueba.ok((select string_agg(l.precio_nuevo::text, ',' order by c.costo_u
 select ordenada_recibir(prueba.id('oc4'), null, '[]', prueba.fac());
 select prueba.ok((select string_agg(c.costo || '/' || c.margen || '/' || p.precio, ' ' order by p.referencia)
                     from piezas p join piezas_costos c on c.pieza_id = p.id where p.referencia in ('A-1-R', 'A-2-R'))
-                 = '1000.00/40.00/1400.00 500.00/10.00/550.00',
-                 'Al enviar, cada pieza guarda su costo, su margen y su precio de venta');
+                 = '1000.00/40.00/1500.00 500.00/10.00/800.00',
+                 'Al enviar, cada pieza guarda su costo y su margen; el precio sube, pero si baja queda el de hoy (0037: avisa)');
 
 -- Descartar un borrador
 select prueba.guarda('oc3', (orden_guardar(null, null, null, null,

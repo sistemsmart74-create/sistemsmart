@@ -30,6 +30,10 @@ export function modulos({ puede, perfil, articulo, opciones = {} }) {
           puede("transferencias", "recibir_transferencias") && { a: "/inventario/abastecimiento/nueva", texto: "Nueva de abastecimiento", desc: "El almacén surte a otro almacén" },
           { a: "/inventario/abastecimiento", texto: "De abastecimiento (TA)", desc: "Numeración propia: TA-00001…" },
         ] },
+        puede("costos") && { texto: "Precios", icono: "dinero", hijos: [
+          { a: "/inventario/margenes", texto: "Márgenes y precios", desc: "Por debajo de su margen y las que podrían bajar" },
+          { a: "/inventario/margenes/ajustes", texto: "Ajustes de precio", desc: "Quién cambió precios, cuándo y por qué" },
+        ] },
         puede("editar_piezas") && { a: "/inventario/catalogo", texto: "Marcas y modelos", icono: "catalogo" },
       ],
     },

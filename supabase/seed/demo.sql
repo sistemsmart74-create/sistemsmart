@@ -97,6 +97,13 @@ select entrada_registrar(
   (select id from proveedores where nombre = 'IMPORTADORA DEL CARIBE' or nombre = 'Importadora del Caribe' limit 1),
   'FAC-00981', 'Carga inicial de ejemplo');
 
+-- Márgenes (0037): cuatro piezas con el precio de antes de que subiera el flete (por debajo de su margen)
+-- y una con el precio puesto a mano por encima (podría bajar). Se cambia el precio, no el costo: la contabilidad sigue cuadrada.
+select set_config('inv.rpc', '1', false);
+update piezas set precio = round(precio * 0.8, 2) where referencia in ('52119-0K010-G', '53100-0K700-R', '87910-0K360-R', '04465-0K290-G');
+update piezas set precio = round(precio * 1.25, 2) where referencia = '81170-0K010-G';
+select set_config('inv.rpc', '0', false);
+
 insert into clientes (nombre, rnc_cedula, telefono, whatsapp, direccion, descuento) values
   ('Taller El Primo',         '001-1234567-8', '809-555-0101', '809-555-0101', 'Calle Duarte #45, Santiago', 10),
   ('Auto Servicio Méndez',    '131-00000-1',   '829-555-0202', '829-555-0202', 'Av. 27 de Febrero #200, Santo Domingo', 5),

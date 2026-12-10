@@ -5,6 +5,7 @@ import { Enlace } from "./lib/ruta";
 import { rd, pct, hoyRD, sumarDias } from "./lib/formato";
 import { Cargando, MensajeError, Metrica, Titulo, Vacio } from "./lib/ui";
 import Icono from "./lib/Icono";
+import { AvisoMargenes } from "./inventario/Margenes";
 
 function Dashboard() {
   const { puede, perfil, articulo } = useSesion();
@@ -80,6 +81,7 @@ function Dashboard() {
       </div>
 
       <MensajeError>{error}</MensajeError>
+      <AvisoMargenes />
 
       {!metricas ? (
         <Cargando />

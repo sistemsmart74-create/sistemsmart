@@ -7,6 +7,7 @@ import { Aviso, Campo, Cargando, MensajeError, Vacio } from "../lib/ui";
 import Icono from "../lib/Icono";
 import { ESTADOS_ORDEN } from "./Ordenes";
 import RecibirOrdenada, { LiquidacionVer } from "./Recibir";
+import SimularOrden from "./Simular";
 import { PanelFiltros, filtrosRpc, filtrosVacios, hayFiltros } from "../inventario/filtros";
 import { leerLineasOrden } from "../inventario/excelInventario";
 import { celdasDeExcel, descargarPlantillaOrden } from "../inventario/exportarInventario";
@@ -28,6 +29,7 @@ export default function Orden({ id }) {
   const [avisoImport, setAvisoImport] = useState(null);
   const [recibir, setRecibir] = useState(() => params.get("recibir") === "1");
   const [corregir, setCorregir] = useState(false);
+  const [simular, setSimular] = useState(false);
   /** Moneda de la orden: la del proveedor elegido (en borrador) o la que quedó guardada. */
   const monedaActual = () => (orden?.estado === "borrador" || !orden?.moneda
     ? proveedores.find((p) => String(p.id) === cab.proveedor_id)?.moneda ?? "DOP" : orden.moneda);
@@ -228,7 +230,10 @@ export default function Orden({ id }) {
           {orden.backorder_id && <Enlace a={`/compras/backorders/${orden.backorder_id}`} className="underline decoration-zinc-300 underline-offset-4">Ver el backorder</Enlace>}
           <span className="text-suave">En camino: todavía no está en el inventario. El precio de venta se pone al recibirla.</span>
           {verCostos && puede("entradas") && !recibir && !corregir && (
-            <button className="btn-primario ml-auto" onClick={() => setRecibir(true)}><Icono nombre="caja" />Recibir la orden</button>
+            <span className="ml-auto flex flex-wrap gap-2">
+              <button className="btn-secundario" onClick={() => setSimular(!simular)}><Icono nombre="grafico" />Simular costos y precios</button>
+              <button className="btn-primario" onClick={() => { setSimular(false); setRecibir(true); }}><Icono nombre="caja" />Recibir la orden</button>
+            </span>
           )}
         </div>
       )}
@@ -238,6 +243,7 @@ export default function Orden({ id }) {
           {recibida.faltan > 0 && ` ${recibida.faltan} no llegaron y volvieron al backorder.`}
         </Aviso>
       )}
+      {(ordenada || editable) && simular && !recibir && id && verCostos && puede("entradas") && <SimularOrden orden={orden} onCerrar={() => setSimular(false)} />}
       {(ordenada || editable) && recibir && id && (
         <RecibirOrdenada orden={orden} onCancelar={() => setRecibir(false)}
           onListo={async (r) => { setRecibir(false); setRecibida(r); await cargar(); }} />
@@ -355,6 +361,7 @@ export default function Orden({ id }) {
             ? "Proveedor en dólares: escriba el costo en US$. Al dar entrada se pone la tasa del día y sale el costo en pesos y el precio de venta."
             : `Precio de venta = costo ${sobrePrecio ? "÷ (1 − margen)" : "× (1 + margen)"}. Cada pieza con su margen.`}</span>}
           {id && <button className="btn-fantasma text-error" onClick={() => accion("descartar")} disabled={!!ocupado}>Descartar</button>}
+          {id && verCostos && puede("entradas") && <button className="btn-secundario" onClick={() => setSimular(!simular)} disabled={!!ocupado} title="Con lo guardado del borrador"><Icono nombre="grafico" />Simular costos y precios</button>}
           <button className="btn-secundario" onClick={() => accion("guardar")} disabled={!!ocupado || !lineas.length}>{ocupado === "guardar" ? "Guardando…" : "Guardar borrador"}</button>
           {verCostos && puede("entradas") && (
             <button className="btn-primario" onClick={() => accion("enviar")} disabled={!!ocupado || !lineas.length}>

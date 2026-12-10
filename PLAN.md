@@ -83,6 +83,14 @@ viejo: Existencia · Vendidas · A cotizar · BackOrder · Ordenadas · Sugerida
   precio. **Aviso** si el margen pasa de 100 % o baja de 80 %. Ficha de la pieza: compras (cuándo, a quién, cuánto),
   backorder y en camino. Filtros del buscador: a cotizar, en backorder, en camino (vendidas / no vendidas: pendiente).
   Lo que no llega vuelve al backorder. Pendiente: flete y gastos de importación prorrateados en el costo.
+- **Margen objetivo y precios** ✅ (`0037`, 9-dic-2026). Problema de Expherto: el flete subió (US$ 2,000 → 8,800),
+  el precio quedó fijo y el margen bajó sin aviso. Cada pieza tiene su **margen objetivo**; el **margen real** es el precio
+  de hoy contra el último costo. Inventario › Precios › **Márgenes y precios**: «Por debajo de su margen» y «Podrían bajar»,
+  con precio sugerido; **solo el admin** pone el sugerido (motivo obligatorio, bitácora «Ajustes de precio»). Aviso en el inicio.
+  Al recibir: si el costo sube, el precio sube con su margen; si **baja, el precio se queda y avisa** (decisión del usuario).
+  Antes de recibir: **Simular costos y precios** en la orden (% de gastos estimado o calculado con el flete; historial del % de
+  cada contenedor) y aviso si el contenedor sale ≥ 5 puntos más caro que el anterior. Reparto del flete por volumen: no (el
+  proveedor no da medidas ni peso).
 - **Fase 4 (después): cuentas por pagar** (factura de compra a crédito, vence, pagos, estado de cuenta, 606).
 - Más adelante: varios almacenes.
 

@@ -23,6 +23,7 @@ import { NotaCredito, NotasCredito, NuevaNotaCredito, ReporteNotasCredito } from
 import { NuevaProforma, Proforma, Proformas } from "./ventas/Proformas";
 import { NuevoPedido, Pedido, Pedidos } from "./ventas/Pedidos";
 import { NuevoAbastecimiento, Transferencia, Transferencias } from "./inventario/Transferencias";
+import { AjustesPrecio, Margenes } from "./inventario/Margenes";
 import { Comisiones, Vendedores } from "./ventas/Vendedores";
 import { Comprobantes, Reporte606, ReporteDgii, Secuencias } from "./finanzas/Fiscal";
 import { CierresCaja, CuadreCaja } from "./finanzas/CierreCaja";
@@ -56,6 +57,8 @@ const RUTAS = [
   [/^\/inventario\/ajustes\/nuevo$/, () => <NuevoAjuste />],
   [/^\/inventario\/ajustes\/(\d+)$/, (m) => <Ajuste key={m[1]} id={Number(m[1])} />],
   [/^\/inventario\/movimientos$/, () => <Movimientos />],
+  [/^\/inventario\/margenes$/, (m, puede) => (puede("costos") ? <Margenes /> : <SinPermiso />)],
+  [/^\/inventario\/margenes\/ajustes$/, (m, puede) => (puede("costos") ? <AjustesPrecio /> : <SinPermiso />)],
   [/^\/ventas\/vendedores$/, () => <Vendedores />],
   [/^\/ventas\/comisiones$/, () => <Comisiones />],
   [/^\/inventario\/transferencias$/, () => <Transferencias key="venta" tipo="venta" />],

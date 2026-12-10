@@ -12,6 +12,8 @@ import Icono from "../lib/Icono";
 // (total gastos − ITBIS de aduana) ÷ valor FOB (sin FOB, ÷ mercancía); costo = US$ × tasa × (1 + %).
 // Datos de la factura OBLIGATORIOS en toda compra (0027, como la recepción de Expherto): número de factura,
 // condiciones (días), descuento %; la local además NCF e ITBIS. El descuento baja el costo de cada pieza.
+// 0037: si el costo BAJA, el precio no baja solo (queda el de hoy y sale en Inventario › Márgenes › Podrían bajar),
+// salvo que el admin escriba margen o precio. Se compara el % de gastos con el del contenedor anterior.
 export const MARGEN_ALTO = 100;
 export const MARGEN_BAJO = 80;
 
@@ -46,6 +48,7 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
   const [liq, setLiq] = useState({ bl: "", naviera: "", contenedores: "", dua: "", ...Object.fromEntries(MONTOS.map((k) => [k, ""])) });
   const [fac, setFac] = useState({ factura: orden.documento || "", fecha: hoyRD(), dias: "", descuento: "", ncf: "", itbisPct: "" });
   const [prov, setProv] = useState(null);
+  const [anterior, setAnterior] = useState(null);     // contenedor recibido antes (gastos_importacion_historial)
   const ponFac = (k, v) => setFac((f) => ({ ...f, [k]: v }));
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -53,11 +56,13 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
   useEffect(() => {
     (async () => {
       try {
-        const [ls, ultima, pr] = await Promise.all([
+        const [ls, ultima, pr, hist] = await Promise.all([
           q(db.rpc("ordenada_para_recibir", { p_orden: orden.id })),
           enDolares ? q(db.from("vista_ordenes").select("tasa, enviada_en").gt("tasa", 0).order("enviada_en", { ascending: false }).limit(1)) : [],
           orden.proveedor_id ? q(db.from("proveedores").select("nombre, origen, dias_credito, rnc").eq("id", orden.proveedor_id)) : [],
+          q(db.rpc("gastos_importacion_historial", { p_limite: 1, p_excluir: orden.id })).catch(() => []),
         ]);
+        setAnterior(hist[0] ?? null);
         setProv(pr[0] ?? null);
         if (pr[0]) setFac((f) => ({ ...f, dias: f.dias === "" ? String(pr[0].dias_credito ?? 0) : f.dias }));
         setLineas(ls.map((l) => ({ ...l, llego: String(l.cantidad), margen: "", precio: "" })));
@@ -88,7 +93,11 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
     if (l.precio !== "" && Number(l.precio) > 0) return { costo, precio: Number(l.precio), margen: margenDe(costo, Number(l.precio)) };
     const base = l.margen_linea ?? l.margen_anterior;       // el de la línea (borrador) o el último de la pieza
     const m = l.margen !== "" ? Number(l.margen) : base != null ? Number(base) : null;
-    return { costo, margen: m, precio: m == null ? null : precioDe(costo, m) };
+    const p = m == null ? null : precioDe(costo, m);
+    // Igual que la base: sin margen escrito por el admin, el precio no baja del de hoy.
+    const hoy = Number(l.precio_actual) || 0;
+    if (l.margen === "" && p != null && hoy > p) return { costo, margen: m, precio: hoy, podria: p, real: margenDe(costo, hoy) };
+    return { costo, margen: m, precio: p };
   };
   const poner = (i, k, v) => setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   const filas = lineas.map((l) => ({ l, c: calc(l), n: Number(l.llego) }));
@@ -97,6 +106,11 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
   const sinPrecio = llegan.filter((f) => !(f.c.precio > 0));
   const altos = llegan.filter((f) => f.c.margen > MARGEN_ALTO).length;
   const bajos = llegan.filter((f) => f.c.margen != null && f.c.margen < MARGEN_BAJO).length;
+  const quedan = llegan.filter((f) => f.c.podria != null).length;     // bajó el costo: el precio se queda
+  const suben = llegan.filter((f) => f.c.precio != null && Number(f.l.precio_actual) > 0 && f.c.precio > Number(f.l.precio_actual)).length;
+  const pctGastos = conLiq && divisor > 0 && factor > 1 ? r2((factor - 1) * 100) : null;
+  const pctAnterior = anterior ? Number(anterior.pct) : null;
+  const subeGastos = pctGastos != null && pctAnterior != null && pctGastos - pctAnterior >= 5;
   const tot = llegan.reduce((s, f) => ({ costo: s.costo + f.n * (f.c.costo || 0), venta: s.venta + f.n * (f.c.precio || 0), u: s.u + f.n }), { costo: 0, venta: 0, u: 0 });
 
   async function recibir() {
@@ -217,6 +231,7 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
                   <Fila t="ITBIS (crédito fiscal)" v={rd(tl.itbis)} />
                   <Fila t="Gastos sin ITBIS de aduana" v={rd(tl.reparto)} />
                   <Fila t="% de gastos" v={divisor > 0 ? pct(r2((factor - 1) * 100)) : "—"} fuerte />
+                  {anterior && <Fila t={`Contenedor anterior (OC-${String(anterior.numero).padStart(5, "0")})`} v={pct(anterior.pct)} />}
                 </dl>
                 <p className="mt-2 text-xs text-suave">
                   % de gastos = gastos sin ITBIS de aduana ÷ {num(liq.valor_fob) > 0 ? "valor FOB" : "mercancía (falta el valor FOB)"}.
@@ -276,6 +291,7 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
                         placeholder={c.precio != null ? String(c.precio) : "Precio"} onChange={(e) => poner(i, "precio", e.target.value)} />
                     ) : <span className="font-semibold tabular-nums">{rd(c.precio)}</span>}
                     {l.precio_actual > 0 && c.precio != null && Number(l.precio_actual) !== c.precio && <div className="mt-0.5 whitespace-nowrap text-xs text-suave">hoy {rd(l.precio_actual)}</div>}
+                    {c.podria != null && <div className="mt-0.5 whitespace-nowrap text-xs text-suave" title="Bajó el costo: el precio no baja solo">se queda · podría bajar a {rd(c.podria)}</div>}
                   </td>
                 </tr>
               );
@@ -297,6 +313,17 @@ export default function RecibirOrdenada({ orden, onListo, onCancelar }) {
       </div>
 
       <div className="border-t border-borde p-4">
+        {subeGastos && (
+          <Aviso tono="aviso" titulo="Este contenedor salió más caro">
+            El % de gastos es {pct(pctGastos)}; el del contenedor anterior fue {pct(pctAnterior)}. El costo de cada pieza sube y su precio sube con su margen.
+          </Aviso>
+        )}
+        {(suben > 0 || quedan > 0) && (
+          <Aviso titulo="Precios">
+            {suben > 0 && <div>{suben} pieza{suben === 1 ? "" : "s"} suben de precio para mantener su margen.</div>}
+            {quedan > 0 && <div>{quedan} bajan de costo: su precio se queda igual y aparecen en Inventario › Márgenes y precios › Podrían bajar.</div>}
+          </Aviso>
+        )}
         {(altos > 0 || bajos > 0) && (
           <Aviso tono="aviso" titulo="Revise los márgenes">
             {altos > 0 && <div>{altos} pieza{altos === 1 ? "" : "s"} con margen de más de {MARGEN_ALTO} %.</div>}
