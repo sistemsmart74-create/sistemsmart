@@ -117,7 +117,7 @@ insert into prueba.res values ('pz', migrar_piezas(prueba.id('empA'), $$[
   {"codigo": "4", "referencia": "04711-s5p-a90g", "nombre": "Bumper delantero H/B", "marca": "Honda", "modelo": "Civic",
    "anio_desde": 2001, "anio_hasta": 2003, "calidad": "genuina", "precio": 1411.76, "costo": 1200,
    "almacenes": [{"almacen": "PRINCIPAL", "existencia": 0, "ubicacion": "a-i-19"}, {"almacen": "HERRERA", "existencia": 1, "ubicacion": "H-16"}]},
-  {"codigo": "6", "referencia": "81105-0K010-R", "nombre": "Pantalla RH", "marca": "Toyota", "modelo": "Hilux", "precio": 2929.41, "costo": 1416.88,
+  {"codigo": "6", "referencia": "81105-0K010-R", "nombre": "Pantalla RH", "marca": "Toyota", "modelo": "Hilux", "precio": 2929.41, "costo": 1416.88, "margen": 95,
    "almacenes": [{"almacen": "PRINCIPAL", "existencia": 1, "ubicacion": "Y-30"}, {"almacen": "HERRERA", "existencia": 0, "ubicacion": "E-15"}]},
   {"codigo": "8", "referencia": "81105-0K010-R", "nombre": "Pantalla repetida", "precio": 100},
   {"codigo": "13", "referencia": "12335703-R", "nombre": "Bumper trasero", "precio": 2470.58, "costo": 3942.84,
@@ -145,6 +145,9 @@ select prueba.ok((select ma.nombre || ' ' || mo.nombre || ' ' || p.anio_desde ||
                     join piezas_costos pc on pc.pieza_id = p.id where p.codigo_origen = '4') = 'HONDA CIVIC 2001 genuina 1200.00 1',
                  'Marca, modelo, años, calidad, costo y total de la pieza');
 select prueba.ok(exists (select 1 from piezas where referencia = '81105-0K010-R #8'), 'La referencia repetida lleva « #código»');
+select prueba.ok((select margen from piezas_costos pc join piezas p on p.id = pc.pieza_id where p.codigo_origen = '6') = 95
+                 and (select margen from piezas_costos pc join piezas p on p.id = pc.pieza_id where p.codigo_origen = '4') = 17.65,
+                 'Margen objetivo: el % de beneficio de Expherto; sin él, el que da el precio (0038)');
 select prueba.ok((select count(*) from movimientos where motivo = 'Carga desde Expherto' and tipo = 'inicial') = 2,
                  'Cada existencia cargada queda en el kardex');
 select prueba.como('ffffffff-0000-0000-0000-000000000001');

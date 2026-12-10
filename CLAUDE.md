@@ -143,6 +143,7 @@ supabase/migrations/0033_pedidos_venta.sql  el documento de venta es el PEDIDO (
 supabase/migrations/0034_codigos_historial_expherto.sql  código corto, marcas con abreviatura, historial (tarjetero) de Expherto; pruebas en verificar_vendedores.sql (38)
 supabase/migrations/0035_cuenta_reusa_subcuenta.sql  caja o banco creado otra vez (p. ej. tras el reinicio) reutiliza su subcuenta del catálogo
 supabase/migrations/0036_contabilidad_automatica.sql  asiento del inventario inicial, asientos de caja chica, cuadre con caja chica y CxP, avisos; pruebas en verificar_contabilidad.sql (82)
+supabase/migrations/0038_margen_expherto.sql  migrar_piezas toma el «% de beneficio 1» de Expherto (campo margen) como margen objetivo; sin él, el del precio
 supabase/migrations/0037_margen_objetivo_precios.sql  margen objetivo vs real, ajuste de precios con bitácora, el precio no baja solo al recibir, % de gastos por contenedor; tests/verificar_margenes.sql (25)
 web/src/inventario/Margenes.jsx       Inventario › Precios: márgenes (por debajo / podrían bajar, ajustar), ajustes de precio, AvisoMargenes del inicio
 web/src/compras/Simular.jsx            simular costos y precios de una orden antes de recibirla (% de gastos estimado, historial de contenedores)

@@ -89,6 +89,8 @@ select rtrim(m.merc_codigo) as codigo, rtrim(m.merc_referencia) as referencia, r
             when m.merc_ano like '[12][0-9][0-9][0-9]%' then cast(left(m.merc_ano, 4) as int) end as anio_hasta,
        case rtrim(m.cali_codigo) when '1' then 'genuina' when '2' then 'reemplazo' when '3' then 'usada' end as calidad,
        cast(isnull(m.merc_importe_1, 0) as decimal(12,2)) as precio, cast(nullif(m.merc_costo, 0) as decimal(12,2)) as costo,
+       -- «% de beneficio 1» de Expherto = margen objetivo de la pieza (0038); 0 = sin margen propio.
+       cast(nullif(m.merc_porc_beneficio_1, 0) as decimal(8,2)) as margen,
        -- Como en la plantilla del inventario de Expherto: «Alterno» = referencia sin sufijo, «Codigo» = código corto (HD10073AR).
        nullif(rtrim(m.merc_ref_codigo), '') as codigo_alterno, nullif(rtrim(m.merc_codigo_barra), '') as codigo_corto,
        cast(case when m.merc_estatus = 1 then 1 else 0 end as bit) as activa,
