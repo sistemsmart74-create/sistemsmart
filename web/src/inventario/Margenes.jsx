@@ -30,7 +30,7 @@ export function Margenes() {
 
   async function cargar() {
     setFilas(null); setError("");
-    try { setFilas(await q(db.rpc("margenes_revisar", { p_tolerancia: Number(tol) || 0 }))); }
+    try { setFilas(await q(db.rpc("margenes_lista", { p_tolerancia: Number(tol) || 0 }))); }   // jsonb: sin el tope de 1,000 filas
     catch (e) { setError(e.message); setFilas([]); }
   }
   useEffect(() => { cargar(); }, [tol]);

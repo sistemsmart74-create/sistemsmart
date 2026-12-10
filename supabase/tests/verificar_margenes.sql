@@ -93,8 +93,13 @@ select prueba.ok((select (r ->> 'bajo')::int = 2 and (r ->> 'bajo_con_existencia
                          and (r ->> 'falta')::numeric = 10 * 30 + 1 * 150 from margenes_resumen() r),
                  'Resumen: 2 por debajo, 1 podría bajar; falta = existencia × (sugerido − precio)');
 
+select prueba.ok((select jsonb_array_length(margenes_lista()) = 3
+                    and exists (select 1 from jsonb_array_elements(margenes_lista()) e
+                                 where e ->> 'referencia' = 'BAJO-1' and e ->> 'estado' = 'bajo' and (e ->> 'precio_sugerido')::numeric = 150)),
+                 'margenes_lista: todas las filas en un solo valor (sin el tope de 1,000 filas de Supabase)');
 select prueba.como('aaaaaaaa-0000-0000-0000-000000000003');
 select prueba.falla('select * from margenes_revisar()', 'permiso de costos', 'Sin el permiso de costos no ve los márgenes');
+select prueba.falla('select margenes_lista()', 'permiso de costos', 'La lista tampoco sin el permiso de costos');
 
 -- ══ AJUSTAR PRECIOS (SOLO EL ADMIN) ══
 select prueba.como('aaaaaaaa-0000-0000-0000-000000000002');
