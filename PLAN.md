@@ -294,6 +294,15 @@ editar_ubicacion · **Caja** = facturar, cobros, gastos · **Contabilidad** = co
      - Contabilidad › Saldos iniciales y cuadre: `contabilidad_avisos` (piezas con existencia sin costo, subcuentas huérfanas).
   6. Desde ahí cada contenedor: «Simular costos y precios» antes de llegar y «Recibir» (el precio sube con el margen; si baja, avisa).
 
+- **PRÓXIMO TRABAJO (pedido 9-dic-2026, en este orden salvo que el usuario diga otro):**
+  1. **Elegir el almacén al recibir un contenedor:** hoy `ordenada_recibir` → `_orden_enviar` entra todo al principal; que «Recibir»
+     deje escoger el almacén de destino (PRINCIPAL, HERRERA…) y el kardex, la existencia por almacén y la ubicación salgan de ahí.
+  2. **Detalle de ventas por vendedor:** sección con lo vendido por cada vendedor (facturas, piezas, costo, beneficio y margen) por
+     período, junto al total del inventario en pesos (costo y precio de venta) y su beneficio posible.
+  3. **Rentabilidad de cada contenedor:** al recibir una orden, guardar qué se esperaba ganar (costo con gastos, precio, margen) y
+     luego un análisis de cuánto se ha vendido de ese contenedor, a qué costo y con qué beneficio real (contra el % de gastos y el
+     contenedor anterior).
+
 - **LO ÚLTIMO POR HACER — Seguridad y respaldos** (ya perdieron información por un hackeo): un respaldo diario propio descargado
   fuera de Supabase (además de los del plan), y verificación en dos pasos para el admin y el superusuario.
 
